@@ -1860,7 +1860,7 @@ dependencies = [
 
 [[package]]
 name = "lans-app"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "arboard",
  "eframe",
@@ -1878,7 +1878,7 @@ dependencies = [
 
 [[package]]
 name = "lans-cli"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "clap",
  "lans-client",
@@ -1889,7 +1889,7 @@ dependencies = [
 
 [[package]]
 name = "lans-client"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "lans-core",
  "lans-platform",
@@ -1904,11 +1904,11 @@ dependencies = [
 
 [[package]]
 name = "lans-core"
-version = "1.2.0"
+version = "1.2.1"
 
 [[package]]
 name = "lans-platform"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "lans-core",
  "ring",
@@ -1917,7 +1917,7 @@ dependencies = [
 
 [[package]]
 name = "lans-server"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "axum",
  "clap",
@@ -3780,7 +3780,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "update-sign"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "ring",
 ]

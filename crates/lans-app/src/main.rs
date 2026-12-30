@@ -11,6 +11,7 @@ mod helper_service;
 mod i18n;
 mod local_server;
 mod settings;
+mod steam_lobby_process;
 mod theme;
 mod tofu;
 mod ui;
@@ -25,10 +26,11 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 use i18n::Lang;
-use lans_client::{SteamLobby, SteamLobbyUpdate, SteamLobbyWatcher};
+use lans_client::SteamLobby;
 use lans_core::NodeId;
 use local_server::{LocalServer, LocalServerError};
 use settings::{AppSettings, CloseAction, Language, ThemeSetting};
+use steam_lobby_process::SteamLobbyProcess;
 use theme::{Palette, ResolvedTheme};
 use tray_icon::{
     Icon as TrayIconImage, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
@@ -578,7 +580,7 @@ struct LansApp {
     notifications_enabled: bool,
     steam_online: bool,
     steam_check_last: Instant,
-    steam_lobby_watch: Option<(SteamLobbyWatcher, std_mpsc::Receiver<SteamLobbyUpdate>)>,
+    steam_lobby_watch: Option<SteamLobbyProcess>,
     steam_lobbies: Vec<SteamLobby>,
     steam_lobbies_error: Option<String>,
     steam_lobbies_loaded: bool,
@@ -4534,7 +4536,9 @@ impl LansApp {
                 );
             }
             if enabled {
-                self.set_tooltip("steam_lobbies", self.t("steamFriends.tooltip"), icon_rect);
+                if hovered && !self.steam_lobby_popup_open {
+                    self.set_tooltip("steam_lobbies", self.t("steamFriends.tooltip"), icon_rect);
+                }
                 if resp.clicked() {
                     self.steam_lobby_popup_open = !self.steam_lobby_popup_open;
                     if self.steam_lobby_popup_open {
@@ -4545,12 +4549,12 @@ impl LansApp {
                         for lobby in &self.steam_lobbies {
                             self.steam_lobby_seen.insert(lobby.code.clone(), now);
                         }
-                        if let Some((watcher, _)) = &self.steam_lobby_watch {
-                            watcher.set_fast(true);
-                            watcher.refresh();
+                        if let Some(process) = self.steam_lobby_watch.as_mut() {
+                            process.set_fast(true);
+                            process.refresh();
                         }
-                    } else if let Some((watcher, _)) = &self.steam_lobby_watch {
-                        watcher.set_fast(false);
+                    } else if let Some(process) = self.steam_lobby_watch.as_mut() {
+                        process.set_fast(false);
                     }
                     ctx.request_repaint();
                 }
@@ -5168,10 +5172,25 @@ impl LansApp {
 
     fn poll_steam_lobbies(&mut self, ctx: &egui::Context) {
         let mut updates = Vec::new();
-        if let Some((_, rx)) = &self.steam_lobby_watch {
-            while let Ok(update) = rx.try_recv() {
-                updates.push(update);
+        let mut disconnected = false;
+        if let Some(process) = &self.steam_lobby_watch {
+            loop {
+                match process.try_recv() {
+                    Ok(update) => updates.push(update),
+                    Err(std_mpsc::TryRecvError::Empty) => break,
+                    Err(std_mpsc::TryRecvError::Disconnected) => {
+                        disconnected = true;
+                        break;
+                    }
+                }
             }
+        }
+        if disconnected {
+            self.steam_lobby_watch = None;
+            self.steam_lobbies_online = Some(false);
+            self.steam_lobbies_error = Some("Steam lobby watcher process stopped".to_owned());
+            self.steam_lobbies_loaded = true;
+            self.steam_lobby_popup_open = false;
         }
         for update in updates {
             self.steam_lobbies = update.lobbies;
@@ -5232,12 +5251,13 @@ impl LansApp {
         }
         let fast = self.steam_lobby_popup_open;
         if self.steam_lobby_watch.is_none() {
-            let (tx, rx) = std_mpsc::channel();
-            match SteamLobbyWatcher::start(tx) {
-                Ok(watcher) => {
-                    watcher.set_fast(fast);
-                    watcher.refresh();
-                    self.steam_lobby_watch = Some((watcher, rx));
+            match SteamLobbyProcess::start() {
+                Ok(mut process) => {
+                    if fast {
+                        process.set_fast(true);
+                    }
+                    process.refresh();
+                    self.steam_lobby_watch = Some(process);
                     self.steam_lobby_logged_error = None;
                 }
                 Err(err) => {
@@ -5246,10 +5266,12 @@ impl LansApp {
                     self.steam_lobbies_online = Some(false);
                 }
             }
-        } else if let Some((watcher, _)) = &self.steam_lobby_watch {
-            watcher.set_fast(fast);
+        } else if let Some(process) = self.steam_lobby_watch.as_mut() {
+            if fast != self.steam_lobby_watch_was_open {
+                process.set_fast(fast);
+            }
             if fast && !self.steam_lobby_watch_was_open {
-                watcher.refresh();
+                process.refresh();
             }
         }
         self.steam_lobby_watch_was_open = fast;
@@ -8600,6 +8622,10 @@ fn spawn_kick(
 
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().collect();
+    if args.len() == 2 && args[1] == "--steam-lobby-watch" {
+        steam_lobby_process::run_child_process();
+        return Ok(());
+    }
     #[cfg(windows)]
     if args.len() == 2 && args[1] == "--service" {
         helper_service::run_dispatcher();

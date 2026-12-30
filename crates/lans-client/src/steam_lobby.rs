@@ -10,6 +10,7 @@ use std::sync::mpsc as std_mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
 use steamworks::{
     Client, LobbyId, LobbyKey, LobbyListFilter, SteamId, StringFilter, StringFilterKind,
 };
@@ -107,7 +108,7 @@ where
 }
 
 /// One open friends' Steam network shown in the pop-up.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SteamLobby {
     /// Normal `GLS1-...` code reconstructed from lobby metadata.
     pub code: String,
@@ -118,7 +119,7 @@ pub struct SteamLobby {
 }
 
 /// Latest result from the lobby watcher thread.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SteamLobbyUpdate {
     pub lobbies: Vec<SteamLobby>,
     pub steam_online: bool,
