@@ -1,0 +1,38 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/lans-core",
+    "crates/lans-platform",
+    "crates/lans-server",
+    "crates/lans-client",
+    "crates/lans-cli",
+    "crates/lans-app",
+    "tools/update-sign",
+]
+default-members = ["crates/lans-cli"]
+
+[workspace.package]
+version = "1.1.3"
+edition = "2024"
+
+[workspace.dependencies]
+lans-core = { path = "crates/lans-core" }
+lans-platform = { path = "crates/lans-platform" }
+lans-client = { path = "crates/lans-client" }
+
+axum = "0.8"
+clap = { version = "4", features = ["derive"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+ring = "0.17"
+tun-rs = "2.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal", "io-util"] }
+x25519-dalek = { version = "3", features = ["static_secrets"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

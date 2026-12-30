@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>LANS — Server как вкладка</title>
+<style>
+  :root { --window:#0c0f15; --titlebar:#0a0c11; --titlebar-border:#161c27; --border:#232c3b; --border-soft:#1c2431; --text:#eef2f7; --soft:#b5c0cf; --muted:#7d899a; --dim:#5d6979; --accent:#8fa8d6; --success:#70daa4; --amber:#f0b84b; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px; background:#070a0f; color:var(--text); font-family:"Segoe UI",system-ui,sans-serif;
+    background-image:radial-gradient(circle at 12% 0%,#101827 0,transparent 42%),radial-gradient(circle at 92% 100%,#0d1820 0,transparent 40%); }
+  h1 { margin:0 0 4px; font-size:22px; font-weight:600; }
+  .sub { margin:0 0 18px; color:var(--muted); font-size:12px; }
+  .grid { display:flex; gap:20px; align-items:flex-start; flex-wrap:wrap; }
+  .col { width:540px; }
+  .caption { margin:0 0 8px; font-size:11px; color:var(--muted); }
+  .win { width:540px; height:564px; background:var(--window); border:1px solid var(--border-soft); border-radius:12px; overflow:hidden; }
+  .titlebar { height:34px; background:var(--titlebar); border-bottom:1px solid var(--titlebar-border);
+    display:flex; align-items:center; padding:0 12px; gap:4px; color:#9ca9ba; font-size:11.5px; font-weight:600; }
+  .titlebar .brand b { color:var(--accent); }
+  .titlebar .spacer { flex:1; }
+  .win-btn { width:26px; height:24px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; color:#758295; }
+  .win-btn.active { background:rgba(143,168,214,.12); color:var(--accent); }
+  .titlebar .brand { margin-right:6px; }
+  .screen { padding:0 20px 20px; }
+  .topbar { height:54px; display:flex; align-items:center; gap:10px; }
+  .h-title { font-size:23px; font-weight:700; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--success); }
+  .dot.off { background:var(--dim); }
+  .pill { margin-left:auto; font-size:10.5px; font-weight:600; color:var(--success); }
+  .pill.off { color:var(--muted); }
+  .line { height:1px; background:var(--border); margin-bottom:4px; }
+  .row { height:46px; display:flex; align-items:center; border-bottom:1px solid var(--border-soft); font-size:11.5px; }
+  .row:last-of-type { border-bottom:none; }
+  .row .k { width:150px; color:var(--muted); font-weight:600; }
+  .row .v { margin-left:auto; color:var(--soft); text-align:right; font-size:11.5px; }
+  .row .v.mono { font-family:Consolas,monospace; font-size:10.5px; color:var(--text); }
+  .row .v.dim { color:var(--dim); } .row .v.ok { color:var(--success); }
+  .opts { margin-left:auto; display:flex; gap:16px; align-items:center; }
+  .opt { font-size:12px; font-weight:600; color:var(--dim); }
+  .opt.sel { color:var(--accent); }
+  .btn-main { margin-top:18px; height:42px; border-radius:8px; border:1px solid rgba(143,168,214,.34);
+    background:rgba(143,168,214,.07); color:var(--accent); display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:700; }
+  .btn-main.dim { opacity:.45; }
+  .callout { margin-top:10px; padding:10px 11px; border-left:2px solid var(--accent); background:rgba(143,168,214,.06); color:var(--soft); font-size:11px; line-height:1.5; }
+  .callout b { color:var(--text); }
+  .notes { margin-top:16px; padding:12px 14px; border:1px solid var(--border-soft); border-radius:12px; background:rgba(19,24,33,.55); font-size:11.5px; color:var(--soft); line-height:1.55; }
+  .notes b { color:var(--text); }
+  svg { width:15px; height:15px; }
+</style>
+</head>
+<body>
+  <h1>LANS — «Server» как отдельная вкладка <span style="font-weight:400;color:#5d6979;font-size:13px">(макет)</span></h1>
+  <p class="sub">Вкладка Server появляется в title-bar только после того, как локальный сервер был создан (запущен хотя бы раз). Нажатие открывает экран сервера; повторное — возвращает на предыдущий экран.</p>
+
+  <div class="grid">
+    <!-- RUNNING -->
+    <div class="col">
+      <p class="caption">Сервер создан и запущен — вкладка активна</p>
+      <div class="win">
+        <div class="titlebar">
+          <span class="brand">LAN<b>S</b></span><span class="spacer"></span>
+          <span class="win-btn active" title="Server">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M7 7h1.5M7 17h1.5"/></svg>
+          </span>
+          <span class="win-btn" title="Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l1.8-1.4-1.7-3-2.2.8a7 7 0 0 0-2-1.2L14.4 3h-3.4l-.4 2.4a7 7 0 0 0-2 1.2l-2.2-.8-1.7 3 1.8 1.4a7 7 0 0 0 0 2.4L4.7 14l1.7 3 2.2-.8a7 7 0 0 0 2 1.2l.4 2.4h3.4l.4-2.4a7 7 0 0 0 2-1.2l2.2.8 1.7-3-1.8-1.4c.1-.4.1-.8.1-1.2Z"/></svg>
+          </span>
+          <span class="win-btn">—</span><span class="win-btn">×</span>
+        </div>
+        <div class="screen">
+          <div class="topbar">
+            <div class="h-title">Server</div>
+            <div class="dot"></div>
+            <div class="pill">Running · 2d 04:18</div>
+          </div>
+          <div class="line"></div>
+          <div class="row"><div class="k">Local server</div><div class="opts"><span class="opt">Off</span><span class="opt sel">On</span></div></div>
+          <div class="row"><div class="k">Access</div><div class="opts"><span class="opt sel">This PC</span><span class="opt">LAN</span></div></div>
+          <div class="row"><div class="k">HTTP address</div><div class="v mono">http://127.0.0.1:8080</div></div>
+          <div class="row"><div class="k">UDP relay</div><div class="v mono">127.0.0.1:40000</div></div>
+          <div class="row"><div class="k">Network</div><div class="v ok">Лес · 1 участник</div></div>
+          <div class="callout"><b>Друзьям:</b> Create / Connect → Custom server → вставить HTTP-адрес. Участников своей сети видно на экране сети (иконка Server вернёт обратно).</div>
+          <div class="btn-main">Copy server address</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STOPPED -->
+    <div class="col">
+      <p class="caption">Сервер создан, но сейчас остановлен — вкладка остаётся</p>
+      <div class="win">
+        <div class="titlebar">
+          <span class="brand">LAN<b>S</b></span><span class="spacer"></span>
+          <span class="win-btn active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M7 7h1.5M7 17h1.5"/></svg>
+          </span>
+          <span class="win-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l1.8-1.4-1.7-3-2.2.8a7 7 0 0 0-2-1.2L14.4 3h-3.4l-.4 2.4a7 7 0 0 0-2 1.2l-2.2-.8-1.7 3 1.8 1.4a7 7 0 0 0 0 2.4L4.7 14l1.7 3 2.2-.8a7 7 0 0 0 2 1.2l.4 2.4h3.4l.4-2.4a7 7 0 0 0 2-1.2l2.2.8 1.7-3-1.8-1.4c.1-.4.1-.8.1-1.2Z"/></svg>
+          </span>
+          <span class="win-btn">—</span><span class="win-btn">×</span>
+        </div>
+        <div class="screen">
+          <div class="topbar">
+            <div class="h-title">Server</div>
+            <div class="dot off"></div>
+            <div class="pill off">Stopped</div>
+          </div>
+          <div class="line"></div>
+          <div class="row"><div class="k">Local server</div><div class="opts"><span class="opt sel">Off</span><span class="opt">On</span></div></div>
+          <div class="row"><div class="k">Access</div><div class="opts"><span class="opt sel">This PC</span><span class="opt">LAN</span></div></div>
+          <div class="row"><div class="k">HTTP address</div><div class="v mono" style="color:var(--dim)">http://127.0.0.1:8080</div></div>
+          <div class="row"><div class="k">UDP relay</div><div class="v mono" style="color:var(--dim)">127.0.0.1:40000</div></div>
+          <div class="row"><div class="k">Network</div><div class="v dim">—</div></div>
+          <div class="callout"><b>Когда выключено:</b> адреса видны, «Network» скрыта; переключатель On снова поднимает сервер с выбранным доступом.</div>
+          <div class="btn-main dim">Copy server address</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <b>Поведение вкладки:</b> в title-bar появляется иконка сервера (слева от шестерёнки) только если локальный сервер уже создавался; активный экран подсвечивает иконку. Экран использует тот же плоский стиль: заголовок 23px, разделители, опции справа. Выход — повторный клик по иконке сервера или Done.<br>
+    <b>Без лишнего:</b> никаких списков сетей, киков и банов — только запуск/остановка своего сервера, выбор доступа (This PC / LAN), адреса и переход к своей сети.
+  </div>
+</body>
+</html>

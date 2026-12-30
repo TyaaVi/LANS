@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>LANS — локальный сервер</title>
+<style>
+  :root {
+    --window:#0c0f15; --titlebar:#0a0c11; --titlebar-border:#161c27;
+    --panel:#131821; --panel2:#161c27; --border:#232c3b; --border-soft:#1c2431;
+    --text:#eef2f7; --soft:#b5c0cf; --muted:#7d899a; --dim:#5d6979;
+    --accent:#8fa8d6; --success:#70daa4; --amber:#f0b84b; --danger:#ff7070;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:26px; background:#070a0f; color:var(--text);
+    font-family:"Segoe UI",system-ui,sans-serif;
+    background-image:radial-gradient(circle at 15% 0%,#101827 0,transparent 42%),radial-gradient(circle at 90% 100%,#0d1820 0,transparent 40%); }
+  h1 { margin:0 0 4px; font-size:22px; font-weight:600; }
+  .sub { margin:0 0 18px; color:var(--muted); font-size:12px; }
+  .grid { display:grid; grid-template-columns: 540px 1fr; gap:20px; align-items:start; }
+  .wrap { background:rgba(19,24,33,.55); border:1px solid var(--border-soft); border-radius:16px; padding:14px; }
+  .win { width:540px; height:564px; background:var(--window); border:1px solid var(--border-soft); border-radius:12px; overflow:hidden; position:relative; }
+  .titlebar { height:34px; background:var(--titlebar); border-bottom:1px solid var(--titlebar-border);
+    display:flex; align-items:center; padding:0 12px; gap:7px; color:#9ca9ba; font-size:11.5px; font-weight:600; }
+  .titlebar .brand b { color:var(--accent); }
+  .titlebar .spacer { flex:1; }
+  .win-btn { width:24px; height:22px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; color:#758295; font-size:12px; }
+  .win-btn.active { background:rgba(143,168,214,.12); color:var(--accent); }
+  .screen { padding:0 20px 20px; }
+  .topbar { height:54px; display:flex; align-items:center; gap:10px; }
+  .h-title { font-size:23px; font-weight:700; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--success); }
+  .dot.off { background:var(--dim); }
+  .pill { margin-left:auto; font-size:10.5px; font-weight:600; color:var(--success); }
+  .pill.off { color:var(--muted); }
+  .line { height:1px; background:var(--border); margin-bottom:4px; }
+  .row { height:46px; display:flex; align-items:center; border-bottom:1px solid var(--border-soft); font-size:11.5px; }
+  .row:last-of-type { border-bottom:none; }
+  .row .k { width:150px; color:var(--muted); font-weight:600; }
+  .row .v { margin-left:auto; color:var(--soft); text-align:right; font-size:11.5px; }
+  .row .v.mono { font-family:Consolas,monospace; font-size:10.5px; color:var(--text); }
+  .row .v.dim { color:var(--dim); }
+  .row .v.ok { color:var(--success); }
+  .opts { margin-left:auto; display:flex; gap:16px; align-items:center; }
+  .opt { font-size:12px; font-weight:600; color:var(--dim); }
+  .opt.sel { color:var(--accent); }
+  .btn-main { margin-top:18px; height:42px; border-radius:8px; border:1px solid rgba(143,168,214,.34);
+    background:rgba(143,168,214,.07); color:var(--accent); display:flex; align-items:center; justify-content:center;
+    font-size:12.5px; font-weight:700; }
+  .callout { margin-top:10px; padding:10px 11px; border-left:2px solid var(--accent); background:rgba(143,168,214,.06); color:var(--soft); font-size:11px; line-height:1.5; }
+  .callout b { color:var(--text); }
+  .hint { padding:14px 16px; background:rgba(19,24,33,.62); border:1px solid var(--border-soft); border-radius:14px; }
+  .hint h2 { margin:0 0 6px; font-size:13px; font-weight:600; }
+  .hint p { margin:0 0 10px; color:var(--muted); font-size:11.5px; line-height:1.5; }
+  .hint .steps { display:flex; flex-direction:column; gap:8px; }
+  .hint .step { display:flex; gap:10px; align-items:flex-start; font-size:11.5px; color:var(--soft); line-height:1.45; }
+  .hint .n { width:18px; height:18px; flex:none; border-radius:50%; background:rgba(143,168,214,.12); color:var(--accent); font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center; margin-top:1px; }
+  .tag { display:inline-block; font-size:9.5px; color:var(--dim); border:1px solid var(--border); border-radius:5px; padding:1px 6px; margin-left:6px; }
+  .smallwin { width:540px; margin-top:14px; }
+  .smallwin .win { height:auto; }
+  .smallwin .screen { padding-bottom:16px; }
+</style>
+</head>
+<body>
+  <h1>LANS — панель локального сервера <span style="font-weight:400;color:#5d6979;font-size:13px">(макет · без хостинга множества комнат)</span></h1>
+  <p class="sub">LANS — виртуальная LAN для своей компании: сервер обслуживает ваш собственный круг друзей, а не публичный хостинг сетей. Панель — это простой «пульт» локального сервера.</p>
+
+  <div class="grid">
+    <div class="wrap">
+      <div class="win">
+        <div class="titlebar"><span class="brand">LAN<b>S</b></span><span class="spacer"></span><span class="win-btn active">⚙</span><span class="win-btn">—</span><span class="win-btn">×</span></div>
+        <div class="screen">
+          <div class="topbar">
+            <div class="h-title">Server</div>
+            <div class="dot"></div>
+            <div class="pill">Running · 2d 04:18</div>
+          </div>
+          <div class="line"></div>
+
+          <div class="row"><div class="k">Local server</div><div class="opts"><span class="opt">Off</span><span class="opt sel">On</span></div></div>
+          <div class="row"><div class="k">HTTP address</div><div class="v mono">http://192.168.1.100:8080</div></div>
+          <div class="row"><div class="k">UDP relay</div><div class="v mono">192.168.1.100:40000</div></div>
+          <div class="row"><div class="k">Public relay</div><div class="v mono">relay.example.com:40000</div></div>
+          <div class="row"><div class="k">State file</div><div class="v dim">lans-state.json · saved</div></div>
+          <div class="row"><div class="k">Connected</div><div class="v ok">1 network · 3 players</div></div>
+          <div class="row"><div class="k">Relay traffic</div><div class="v mono">86.4k forwarded · 112 dropped</div></div>
+
+          <div class="callout"><b>Просто и по делу:</b> включить сервер для своей компании, при желании поменять адреса/порты и state-file, скопировать HTTP-адрес для друзей. Никаких списков сотен сетей, киков и банов — это не хостинг.</div>
+          <div class="btn-main">Copy server address</div>
+        </div>
+      </div>
+      <div class="callout" style="margin-top:12px"><b>Друзьям:</b> Create / Connect → Steam или <b>Custom server</b> → вставить <code>http://192.168.1.100:8080</code>.</div>
+    </div>
+
+    <div class="hint">
+      <h2>Что убираем из прошлого макета</h2>
+      <p>Массовый дашборд «склад серверов» не подходит продукту: LANS не рассчитан на публичный хостинг множества комнат и администрирование чужих сетей.</p>
+      <div class="steps">
+        <div class="step"><span class="n">1</span><span><b>Нет списка сетей</b> и кнопок «Открыть/Закрыть» чужие комнаты. Сервер обслуживает только вашу компанию.</span></div>
+        <div class="step"><span class="n">2</span><span><b>Нет киков/банов и admin-токена</b> в панели: управление участниками остаётся в самой сети (хост/Approvals), как и было.</span></div>
+        <div class="step"><span class="n">3</span><span><b>Нет дашборда лимитов</b> и графиков нагрузки. Оставляем только короткую сводку: работает/нет, адреса, state-file, сколько сейчас подключено.</span></div>
+        <div class="step"><span class="n">4</span><span><b>Один тумблер Local server</b> — запускает/останавливает встроенный `lans-server` для своей компании; рядом кнопка «Copy server address».</span></div>
+        <div class="step"><span class="n">5</span><span>Продвинутые параметры (порты, public relay, state-file) — в отдельных строках ниже, простым списком без «карточек в карточках».</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="smallwin">
+    <div class="wrap">
+      <div class="win">
+        <div class="titlebar"><span class="brand">LAN<b>S</b></span><span class="spacer"></span><span class="win-btn active">⚙</span><span class="win-btn">—</span><span class="win-btn">×</span></div>
+        <div class="screen">
+          <div class="topbar">
+            <div class="h-title">Server</div>
+            <div class="dot off"></div>
+            <div class="pill off">Stopped</div>
+          </div>
+          <div class="line"></div>
+          <div class="row"><div class="k">Local server</div><div class="opts"><span class="opt sel">Off</span><span class="opt">On</span></div></div>
+          <div class="row"><div class="k">HTTP address</div><div class="v mono" style="color:var(--dim)">http://192.168.1.100:8080</div></div>
+          <div class="row"><div class="k">UDP relay</div><div class="v mono" style="color:var(--dim)">192.168.1.100:40000</div></div>
+          <div class="row"><div class="k">State file</div><div class="v dim">lans-state.json</div></div>
+          <div class="callout" style="margin-top:16px"><b>Когда выключено:</b> адреса остаются видимыми, «Connected» и трафик скрыты; включение снова поднимает локальный сервер для вашей компании.</div>
+          <div class="btn-main" style="opacity:.45">Copy server address</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

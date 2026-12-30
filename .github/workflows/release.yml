@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    env:
+      LANS_UPDATE_REPO: ${{ github.repository }}
+      LANS_UPDATE_PUBLIC_KEY: ${{ vars.LANS_UPDATE_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Ensure NSIS is installed
+        shell: powershell
+        run: |
+          $nsis = "C:\Program Files (x86)\NSIS\Bin\makensis.exe"
+          if (-not (Test-Path $nsis)) {
+            choco install nsis -y --no-progress
+          }
+
+      - name: Build installer
+        shell: powershell
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version $version
+
+      - name: Build and sign update manifest
+        shell: powershell
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          $exe = "dist\LANS-Setup-$version.exe"
+          if (-not (Test-Path $exe)) { throw "installer not found: $exe" }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $size = (Get-Item $exe).Length
+          $repo = "${{ github.repository }}"
+          $manifest = [ordered]@{
+            version = $version
+            notes = "LANS $version"
+            installer_url = "https://github.com/$repo/releases/download/v$version/LANS-Setup-$version.exe"
+            installer_sha256 = $hash
+            installer_size = $size
+          }
+          $json = $manifest | ConvertTo-Json -Compress
+          [IO.File]::WriteAllText((Join-Path $PWD "dist\latest.json"), $json, (New-Object Text.UTF8Encoding($false)))
+          $key = "${{ secrets.LANS_UPDATE_SIGNING_KEY }}"
+          if (-not $key) { throw "LANS_UPDATE_SIGNING_KEY secret is not configured" }
+          $sig = cargo run -q -p update-sign -- sign "dist\latest.json" $key
+          if ($LASTEXITCODE -ne 0) { throw "manifest signing failed" }
+          [IO.File]::WriteAllText((Join-Path $PWD "dist\latest.json.sig"), ($sig | Out-String).Trim(), (New-Object Text.UTF8Encoding($false)))
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/LANS-Setup-*.exe
+            dist/SHA256SUMS.txt
+            dist/latest.json
+            dist/latest.json.sig
+          generate_release_notes: true

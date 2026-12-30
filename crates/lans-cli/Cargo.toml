@@ -1,0 +1,17 @@
+[package]
+name = "lans-cli"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[[bin]]
+name = "lans-cli"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }
+lans-client = { workspace = true }
+lans-core = { workspace = true }
+lans-platform = { workspace = true }
+tokio = { workspace = true }
+# needed for reading `AdapterError` / future GUI helpers

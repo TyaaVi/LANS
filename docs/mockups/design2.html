@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>LANS — визуальные улучшения</title>
+<style>
+  :root {
+    --window:#0c0f15; --titlebar:#0a0c11; --titlebar-border:#161c27;
+    --panel:#131821; --panel2:#161c27; --border:#232c3b; --border-soft:#1c2431;
+    --text:#eef2f7; --soft:#b5c0cf; --muted:#7d899a; --dim:#5d6979;
+    --accent:#8fa8d6; --success:#70daa4; --amber:#f0b84b; --danger:#ff7070;
+    --hover:rgba(143,168,214,.10); --row-hover:rgba(143,168,214,.05);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 26px; background: #070a0f; color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background-image: radial-gradient(circle at 15% 0%, #101827 0, transparent 42%),
+                      radial-gradient(circle at 90% 100%, #0d1820 0, transparent 40%);
+  }
+  h1 { margin: 0 0 5px; font-size: 23px; font-weight: 600; letter-spacing: .2px; }
+  .sub { margin: 0 0 20px; color: var(--muted); font-size: 12.5px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+  .card {
+    background: rgba(19,24,33,.70); border: 1px solid var(--border-soft);
+    border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .card h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .card .note { margin: 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+  .stage {
+    position: relative; border-radius: 12px; overflow: hidden;
+    background: var(--window); border: 1px solid var(--border-soft);
+  }
+  .callout {
+    padding: 10px 11px; border-left: 2px solid var(--accent);
+    background: rgba(143,168,214,.06); color: var(--soft); font-size: 11px; line-height: 1.5;
+  }
+  .callout b { color: var(--text); }
+
+  /* window chrome */
+  .win { background: var(--window); }
+  .titlebar {
+    height: 36px; background: var(--titlebar); border-bottom: 1px solid var(--titlebar-border);
+    display: flex; align-items: center; padding: 0 14px; gap: 8px;
+    color: #9ca9ba; font-size: 12px; font-weight: 600;
+  }
+  .titlebar .brand { color: #9ca9ba; letter-spacing: .3px; }
+  .titlebar .brand b { color: var(--accent); font-weight: 700; }
+  .titlebar .spacer { flex: 1; }
+  .win-btn {
+    width: 26px; height: 24px; border-radius: 6px; display: inline-flex;
+    align-items: center; justify-content: center; color: #758295; font-size: 13px;
+  }
+  .win-btn.active { background: rgba(143,168,214,.12); color: var(--accent); }
+
+  /* settings */
+  .settings { padding: 14px 18px 16px; }
+  .settings-title { font-size: 23px; font-weight: 700; margin: 0 0 14px; }
+  .settings-panel {
+    border: 1px solid var(--border-soft); border-radius: 11px; background: var(--panel);
+  }
+  .srow {
+    height: 43px; display: flex; align-items: center; padding: 0 13px;
+    border-bottom: 1px solid var(--border-soft); position: relative;
+  }
+  .srow:last-child { border-bottom: none; }
+  .srow .lbl { width: 150px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: .1px; }
+  .srow .opts { margin-left: auto; display: flex; gap: 16px; align-items: center; }
+  .opt { position: relative; font-size: 12.5px; font-weight: 600; color: var(--dim); padding: 6px 0; }
+  .opt.sel { color: var(--accent); }
+  .opt.sel::after {
+    content: ""; position: absolute; left: -2px; right: -2px; bottom: 1px; height: 2px;
+    border-radius: 2px; background: var(--accent);
+  }
+  .opt .ghost { position:absolute; left: 20px; right:-3px; bottom:1px; height:2px; background: rgba(143,168,214,.25); border-radius:2px; }
+  .srow.about .arrow { color: var(--dim); font-size: 11px; margin-left: 8px; }
+  .srow .ver { margin-left: auto; color: var(--dim); font-size: 11.5px; }
+  .group-gap { height: 5px; background: transparent; }
+
+  /* network */
+  .net { padding: 0 0 14px; }
+  .topbar {
+    height: 58px; display: flex; align-items: center; padding: 0 16px; gap: 9px;
+  }
+  .net-title { font-size: 23px; font-weight: 700; }
+  .net-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--success); }
+  .top-actions { margin-left: auto; display: flex; gap: 0; }
+  .ia {
+    width: 36px; height: 36px; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); position: relative;
+  }
+  .ia svg { width: 17px; height: 17px; }
+  .ia.hover { color: var(--soft); }
+  .ia.hover::before { content:""; position:absolute; inset:3px; border-radius:8px; background: var(--hover); }
+  .ia.active { color: var(--accent); }
+  .ia.active::before { content:""; position:absolute; inset:3px; border-radius:8px; background: rgba(143,168,214,.12); }
+  .net-divider { height: 1px; background: var(--border); margin: 0 16px; }
+  .net-heading { padding: 14px 16px 10px; font-size: 13px; font-weight: 700; }
+  .net-heading span { color: var(--muted); font-weight: 400; font-size: 11px; margin-left: 6px; }
+  .members { margin: 0 16px; border: 1px solid var(--border-soft); border-radius: 11px; overflow: hidden; background: var(--panel); }
+  .mrow {
+    height: 52px; display: flex; align-items: center; padding: 0 13px 0 15px;
+    border-bottom: 1px solid var(--border-soft); position: relative;
+  }
+  .mrow:last-child { border-bottom: none; }
+  .mrow.hover { background: var(--row-hover); }
+  .mrow.self::before {
+    content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 2px;
+    background: var(--accent); border-radius: 0 2px 2px 0;
+  }
+  .m-name { font-size: 13px; font-weight: 600; color: var(--text); }
+  .role { font-size: 8.5px; font-weight: 700; letter-spacing: .35px; color: var(--muted); margin-left: 6px; text-transform: uppercase; }
+  .m-ip { font-family: Consolas, monospace; font-size: 11px; color: #a9b6c7; margin-top: 2px; }
+  .m-ip.dim { color: var(--dim); }
+  .m-right { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--soft); font-size: 10.5px; font-weight: 600; }
+  .dot-ping { width: 5px; height: 5px; border-radius: 50%; background: var(--dim); }
+  .spark { width: 34px; height: 12px; }
+  .mrow.pending .m-name { color: var(--soft); }
+  .mrow.pending .role { color: var(--dim); }
+  .mrow.pending .m-ip { color: var(--dim); }
+  .ctx {
+    width: max-content; margin: 9px 16px 0 auto; background: #1b2330; border: 1px solid #32425a;
+    border-radius: 7px; padding: 4px; box-shadow: 0 10px 24px rgba(0,0,0,.45);
+  }
+  .ctx-item { height: 26px; padding: 0 10px; display: flex; align-items: center; font-size: 10.5px; border-radius: 4px; white-space: nowrap; }
+  .ctx-item.approve { color: var(--accent); font-weight: 600; background: #263449; }
+  .ctx-item.deny { color: var(--danger); }
+
+  /* interactions */
+  .inter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px; }
+  .mini { background: var(--panel); border: 1px solid var(--border-soft); border-radius: 10px; padding: 12px; }
+  .mini h3 { margin: 0 0 8px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+  .states { display: flex; align-items: center; gap: 14px; }
+  .state { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10px; color: var(--dim); }
+  .btn-demo { width: 34px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  .btn-demo.hover { background: var(--hover); color: var(--soft); }
+  .btn-demo.pressed { background: rgba(143,168,214,.18); color: var(--accent); transform: scale(.97); }
+  .btn-demo.copied { color: var(--success); }
+  .status-line { display: flex; align-items: center; gap: 9px; font-size: 11.5px; color: var(--soft); }
+  .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 4px rgba(240,184,75,.12); }
+  .status-dot.green { background: var(--success); box-shadow: 0 0 0 4px rgba(112,218,164,.12); }
+  .progress { height: 3px; border-radius: 3px; background: #243147; overflow: hidden; margin-top: 8px; }
+  .progress::after { content: ""; display: block; width: 55%; height: 100%; background: var(--amber); border-radius: 3px; }
+  .status-note { font-size: 10.5px; color: var(--dim); margin-top: 8px; }
+
+  /* motion storyboard */
+  .story { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .story-row { background: var(--panel); border: 1px solid var(--border-soft); border-radius: 10px; padding: 11px 12px; }
+  .story-title { font-size: 11.5px; color: var(--soft); font-weight: 600; margin-bottom: 9px; display: flex; align-items: center; gap: 8px; }
+  .chip { font-size: 9.5px; color: var(--dim); background: rgba(143,168,214,.08); padding: 2px 6px; border-radius: 5px; font-weight: 500; }
+  .frames { display: flex; align-items: center; gap: 10px; }
+  .frame { flex: 1; height: 56px; border: 1px solid var(--border-soft); border-radius: 8px; background: var(--window); position: relative; overflow: hidden; }
+  .frame .fl { position: absolute; font-size: 10px; font-weight: 600; color: var(--dim); bottom: 9px; }
+  .frame .bar { position: absolute; bottom: 6px; height: 2px; border-radius: 2px; background: var(--accent); }
+  .frame .pop { position: absolute; left: 50%; top: 50%; width: 46px; height: 24px; margin-left: -23px; border-radius: 6px; background: var(--popover, #1b2330); border: 1px solid #32425a; }
+  .arrow { color: var(--dim); font-size: 15px; }
+  .fade1 { opacity: .25; transform: translateY(5px) scale(.97); }
+  .fade2 { opacity: .65; transform: translateY(2px) scale(.99); }
+  .fade3 { opacity: 1; transform: none; }
+  .ease-curve { font-size: 10px; color: var(--dim); }
+</style>
+</head>
+<body>
+  <h1>LANS — визуальные улучшения <span style="font-weight:400;color:#5d6979;font-size:13px">(на утверждение)</span></h1>
+  <p class="sub">Тёмная тема. Все анимации короткие (160–220 мс, ease-out) и отключаются при системном «уменьшении движения».</p>
+
+  <div class="grid">
+    <!-- SETTINGS -->
+    <div class="card">
+      <h2>1. Настройки</h2>
+      <p class="note">Все переключатели у правого края, System — на первом месте; выбранный пункт получает тонкое подчёркивание, которое плавно переезжает при смене.</p>
+      <div class="stage win">
+        <div class="titlebar"><span class="brand">LAN<b>S</b></span><span class="spacer"></span><span class="win-btn active">⚙</span><span class="win-btn">—</span><span class="win-btn">×</span></div>
+        <div class="settings">
+          <div class="settings-title">Settings</div>
+          <div class="settings-panel">
+            <div class="srow"><div class="lbl">Language</div><div class="opts"><span class="opt sel">System<span class="ghost"></span></span><span class="opt">Russian</span><span class="opt">English</span></div></div>
+            <div class="srow"><div class="lbl">Theme</div><div class="opts"><span class="opt sel">System</span><span class="opt">Dark</span><span class="opt">Light</span></div></div>
+            <div class="srow"><div class="lbl">Auto-connect</div><div class="opts"><span class="opt">Off</span><span class="opt sel">On</span></div></div>
+            <div class="srow"><div class="lbl">Background ping</div><div class="opts"><span class="opt">Off</span><span class="opt sel">10s</span><span class="opt">30s</span><span class="opt">1m</span></div></div>
+            <div class="srow"><div class="lbl">Notifications</div><div class="opts"><span class="opt">Off</span><span class="opt sel">On</span></div></div>
+            <div class="srow"><div class="lbl">Start in tray</div><div class="opts"><span class="opt">Off</span><span class="opt sel">On</span></div></div>
+            <div class="srow"><div class="lbl">Minimize to tray</div><div class="opts"><span class="opt">Off</span><span class="opt sel">On</span></div></div>
+            <div class="srow about"><div class="lbl">About</div><span class="ver">v1.0.4</span><span class="arrow">›</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="callout"><b>Микровзаимодействия:</b> подчёркивание активного пункта скользит между вариантами; hover — мягкая смена цвета; нажатие — лёгкое сжатие 0.98.</div>
+    </div>
+
+    <!-- NETWORK -->
+    <div class="card">
+      <h2>2. Экран сети и участники</h2>
+      <p class="note">Своя строка получает тонкий акцентный маркер слева; чужая строка мягко подсвечивается при наведении; ожидающий гость приглушён.</p>
+      <div class="stage win">
+        <div class="titlebar"><span class="brand">LAN<b>S</b></span><span class="spacer"></span><span class="win-btn active">⚙</span><span class="win-btn">—</span><span class="win-btn">×</span></div>
+        <div class="net">
+          <div class="topbar">
+            <div class="net-title">LAN</div><div class="net-dot"></div>
+            <div class="top-actions">
+              <div class="ia hover" title="Copy">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>
+              </div>
+              <div class="ia" title="Journal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg></div>
+              <div class="ia" title="Reconnect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></div>
+              <div class="ia" title="Leave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4M9 12h9"/></svg></div>
+            </div>
+          </div>
+          <div class="net-divider"></div>
+          <div class="net-heading">Participants <span>3</span></div>
+          <div class="members">
+            <div class="mrow self">
+              <div><div class="m-name">Tyaa<span class="role">you</span></div><div class="m-ip">10.42.0.2</div></div>
+            </div>
+            <div class="mrow hover">
+              <div><div class="m-name">Alice<span class="role">guest</span></div><div class="m-ip">10.42.0.3</div></div>
+              <div class="m-right"><span>14 ms</span><svg class="spark" viewBox="0 0 34 12" fill="none" stroke="#70daa4" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7 L6 5 L11 8 L16 6 L21 7 L26 4 L33 6"/></svg></div>
+            </div>
+            <div class="mrow pending">
+              <div><div class="m-name">Black<span class="role">guest</span></div><div class="m-ip">Ожидает</div></div>
+              <div class="m-right"><span class="dot-ping"></span></div>
+            </div>
+          </div>
+          <div class="ctx"><div class="ctx-item approve">Принять</div><div class="ctx-item deny">Отклонить</div></div>
+        </div>
+      </div>
+      <div class="callout"><b>Hover:</b> подложка иконки появляется плавно; <b>pending</b>-строка чуть приглушена, но остаётся читаемой; ряд self отмечен тонкой полосой слева.</div>
+    </div>
+
+    <!-- INTERACTIONS -->
+    <div class="card">
+      <h2>3. Статус и микровзаимодействия</h2>
+      <p class="note">Плавная смена цвета статуса и прогресс-полоса при переподключении; единый hover/pressed для всех иконок.</p>
+      <div class="stage">
+        <div class="inter-grid">
+          <div class="mini">
+            <h3>СТАТУС</h3>
+            <div class="status-line"><span class="status-dot"></span><span>Reconnecting…</span></div>
+            <div class="progress"></div>
+            <div class="status-note">amber → green плавно (200 мс)</div>
+          </div>
+          <div class="mini">
+            <h3>СТАТУС</h3>
+            <div class="status-line"><span class="status-dot green"></span><span>Connected</span></div>
+            <div class="progress" style="visibility:hidden"></div>
+            <div class="status-note">точка пульсирует, пока идёт reconnect</div>
+          </div>
+          <div class="mini" style="grid-column:1 / -1">
+            <h3>ИКОНКА COPY</h3>
+            <div class="states">
+              <div class="state"><div class="btn-demo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></div><span>default</span></div>
+              <div class="state"><div class="btn-demo hover"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></div><span>hover</span></div>
+              <div class="state"><div class="btn-demo pressed"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></div><span>pressed</span></div>
+              <div class="state"><div class="btn-demo copied"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div><span>copied</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="callout"><b>Единый язык:</b> hover-подложка 8px radius, pressed scale 0.97, цвет меняется за 120 мс; у кнопок без подложки — только плавная смена цвета.</div>
+    </div>
+
+    <!-- MOTION -->
+    <div class="card">
+      <h2>4. Анимации открытия/закрытия</h2>
+      <p class="note">Появление и исчезновение поповеров/модалок/уведомлений — симметричные, короткие и без резких скачков.</p>
+      <div class="stage story">
+        <div class="story-row">
+          <div class="story-title">Подчёркивание вкладок / настроек <span class="chip">180 мс · ease-out</span></div>
+          <div class="frames">
+            <div class="frame"><span class="fl" style="left:14px">English</span><span class="fl" style="left:98px">System</span><span class="bar" style="left:14px;width:44px"></span></div>
+            <span class="arrow">→</span>
+            <div class="frame"><span class="fl" style="left:14px;color:var(--dim)">English</span><span class="fl" style="left:98px;color:var(--accent)">System</span><span class="bar" style="left:64px;width:34px;opacity:.75"></span></div>
+            <span class="arrow">→</span>
+            <div class="frame"><span class="fl" style="left:14px;color:var(--dim)">English</span><span class="fl" style="left:98px;color:var(--accent)">System</span><span class="bar" style="left:96px;width:50px"></span></div>
+          </div>
+        </div>
+        <div class="story-row">
+          <div class="story-title">Закрытие поповера / модалки <span class="chip">140 мс · ease-in</span></div>
+          <div class="frames">
+            <div class="frame"><div class="pop fade3"></div></div>
+            <span class="arrow">→</span>
+            <div class="frame"><div class="pop fade2"></div></div>
+            <span class="arrow">→</span>
+            <div class="frame"><div class="pop fade1"></div></div>
+          </div>
+        </div>
+        <div class="story-row">
+          <div class="story-title">Уведомление <span class="chip">180 мс · slide + fade</span></div>
+          <div class="frames">
+            <div class="frame"><div class="pop fade1" style="left:auto;right:10px;margin-left:0;width:120px;top:16px;height:26px"></div></div>
+            <span class="arrow">→</span>
+            <div class="frame"><div class="pop fade2" style="left:auto;right:10px;margin-left:0;width:120px;top:16px;height:26px"></div></div>
+            <span class="arrow">→</span>
+            <div class="frame"><div class="pop fade3" style="left:auto;right:10px;margin-left:0;width:120px;top:16px;height:26px"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="callout"><b>Движение:</b> 160–220 мс; reduced-motion — все переходы мгновенные. Тени/подсветки меняются вместе с прозрачностью, без «мигания».</div>
+    </div>
+  </div>
+</body>
+</html>

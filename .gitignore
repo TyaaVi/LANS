@@ -1,0 +1,10 @@
+/target/
+/dist/
+*.pdb
+.DS_Store
+
+*.key
+*.pfx
+*.p12
+*.log
+.env

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>LANS — появление вкладки Server</title>
+<style>
+  :root { --window:#0c0f15; --titlebar:#0a0c11; --titlebar-border:#161c27; --border:#232c3b; --border-soft:#1c2431; --text:#eef2f7; --soft:#b5c0cf; --muted:#7d899a; --dim:#5d6979; --accent:#8fa8d6; --success:#70daa4; --amber:#f0b84b; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px; background:#070a0f; color:var(--text); font-family:"Segoe UI",system-ui,sans-serif;
+    background-image:radial-gradient(circle at 12% 0%,#101827 0,transparent 42%),radial-gradient(circle at 92% 100%,#0d1820 0,transparent 40%); }
+  h1 { margin:0 0 4px; font-size:22px; font-weight:600; }
+  .sub { margin:0 0 18px; color:var(--muted); font-size:12px; }
+  .grid { display:flex; gap:20px; align-items:flex-start; flex-wrap:wrap; }
+  .col { width:540px; }
+  .caption { margin:0 0 8px; font-size:11px; color:var(--muted); line-height:1.45; }
+  .win { width:540px; height:564px; background:var(--window); border:1px solid var(--border-soft); border-radius:12px; overflow:hidden; position:relative; }
+  .titlebar { height:34px; background:var(--titlebar); border-bottom:1px solid var(--titlebar-border);
+    display:flex; align-items:center; padding:0 12px; gap:4px; color:#9ca9ba; font-size:11.5px; font-weight:600; }
+  .titlebar .brand b { color:var(--accent); }
+  .titlebar .spacer { flex:1; }
+  .win-btn { width:26px; height:24px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; color:#758295; position:relative; }
+  .win-btn.active { background:rgba(143,168,214,.12); color:var(--accent); }
+  .win-btn.new { color:var(--accent); box-shadow:0 0 0 1px rgba(143,168,214,.35), 0 0 12px rgba(143,168,214,.22); background:rgba(143,168,214,.08); }
+  .win-btn .badge { position:absolute; top:2px; right:2px; width:5px; height:5px; border-radius:50%; background:var(--accent); }
+  .titlebar .brand { margin-right:6px; }
+  .screen { padding:0 20px 20px; }
+  .tabs { height:54px; display:flex; align-items:center; gap:22px; font-size:23px; font-weight:700; }
+  .tab-muted { color:var(--muted); }
+  .line { height:1px; background:var(--border); position:relative; margin-bottom:4px; }
+  .line .ind { position:absolute; top:-1px; left:0; height:2px; width:180px; background:var(--accent); border-radius:2px; }
+  .row { height:46px; display:flex; align-items:center; border-bottom:1px solid var(--border-soft); font-size:11.5px; }
+  .row:last-of-type { border-bottom:none; }
+  .row .k { width:150px; color:var(--muted); font-weight:600; }
+  .row .v { margin-left:auto; color:var(--soft); text-align:right; font-size:11.5px; }
+  .row .v.mono { font-family:Consolas,monospace; font-size:10.5px; color:var(--text); }
+  .row .v.dim { color:var(--dim); } .row .v.ok { color:var(--success); }
+  .opts { margin-left:auto; display:flex; gap:16px; align-items:center; }
+  .opt { font-size:12px; font-weight:600; color:var(--dim); }
+  .opt.sel { color:var(--accent); }
+  .dot { width:5px; height:5px; border-radius:50%; background:var(--success); display:inline-block; margin-right:6px; vertical-align:1px; }
+  .btn-main { margin-top:18px; height:42px; border-radius:8px; border:1px solid rgba(143,168,214,.34);
+    background:rgba(143,168,214,.07); color:var(--accent); display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:700; }
+  .callout { margin-top:10px; padding:10px 11px; border-left:2px solid var(--accent); background:rgba(143,168,214,.06); color:var(--soft); font-size:11px; line-height:1.5; }
+  .callout b { color:var(--text); }
+  .topbar { height:54px; display:flex; align-items:center; gap:10px; }
+  .h-title { font-size:23px; font-weight:700; }
+  .pill { margin-left:auto; font-size:10.5px; font-weight:600; color:var(--success); }
+  .notes { margin-top:16px; padding:12px 14px; border:1px solid var(--border-soft); border-radius:12px; background:rgba(19,24,33,.55); font-size:11.5px; color:var(--soft); line-height:1.6; }
+  .notes b { color:var(--text); }
+  svg { width:15px; height:15px; }
+  .arrow { position:absolute; z-index:2; right:20px; top:4px; width:26px; height:26px; border-radius:50%; background:#1b2330; border:1px solid #32425a; color:var(--accent); display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; }
+</style>
+</head>
+<body>
+  <h1>LANS — когда появляется вкладка Server <span style="font-weight:400;color:#5d6979;font-size:13px">(рекомендуемый сценарий)</span></h1>
+  <p class="sub">Запуск локального сервера не выбивает из формы: вкладка Server мягко появляется в title-bar, а экран открывается по клику.</p>
+
+  <div class="grid">
+    <!-- FORM AFTER START -->
+    <div class="col">
+      <p class="caption"><b>1.</b> В Create нажали Local server → LAN. Форма остаётся на месте, адрес подставился, вкладка Server появилась в title-bar с мягким акцентом «новая».</p>
+      <div class="win">
+        <div class="titlebar">
+          <span class="brand">LAN<b>S</b></span><span class="spacer"></span>
+          <span class="win-btn new" title="Server">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M7 7h1.5M7 17h1.5"/></svg>
+            <span class="badge"></span>
+          </span>
+          <span class="win-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l1.8-1.4-1.7-3-2.2.8a7 7 0 0 0-2-1.2L14.4 3h-3.4l-.4 2.4a7 7 0 0 0-2 1.2l-2.2-.8-1.7 3 1.8 1.4a7 7 0 0 0 0 2.4L4.7 14l1.7 3 2.2-.8a7 7 0 0 0 2 1.2l.4 2.4h3.4l.4-2.4a7 7 0 0 0 2-1.2l2.2.8 1.7-3-1.8-1.4c.1-.4.1-.8.1-1.2Z"/></svg>
+          </span>
+          <span class="win-btn">—</span><span class="win-btn">×</span>
+        </div>
+        <div class="screen">
+          <div class="tabs"><span>Create network</span><span class="tab-muted">Connect</span></div>
+          <div class="line"><div class="ind"></div></div>
+          <div class="row"><div class="k">Transport</div><div class="opts"><span class="opt">Steam</span><span class="opt sel">Custom server</span></div></div>
+          <div class="row"><div class="k">Your name</div><div class="v">Tyaa</div></div>
+          <div class="row"><div class="k">Password</div><div class="v dim">Optional</div></div>
+          <div class="row"><div class="k">Network name</div><div class="v">Лес</div></div>
+          <div class="row"><div class="k">Server address</div><div class="v mono">http://192.168.1.100:8080</div></div>
+          <div class="row"><div class="k">Local server</div><div class="v ok"><span class="dot"></span>Running · LAN</div></div>
+          <div class="callout"><b>Почему не переключаем экран:</b> пользователь пришёл создать/подключить сеть — незачем выдёргивать его из формы. Достаточно, что адрес уже подставлен, а вкладка Server появилась и подсвечена, пока на неё не посмотрят.</div>
+          <div class="btn-main">Create network</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SERVER SCREEN -->
+    <div class="col">
+      <p class="caption"><b>2.</b> Клик по иконке Server открывает экран сервера. Повторный клик или Done возвращает обратно в форму/сеть. После первого открытия бейдж «новое» исчезает.</p>
+      <div class="win">
+        <div class="titlebar">
+          <span class="brand">LAN<b>S</b></span><span class="spacer"></span>
+          <span class="win-btn active">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M7 7h1.5M7 17h1.5"/></svg>
+          </span>
+          <span class="win-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l1.8-1.4-1.7-3-2.2.8a7 7 0 0 0-2-1.2L14.4 3h-3.4l-.4 2.4a7 7 0 0 0-2 1.2l-2.2-.8-1.7 3 1.8 1.4a7 7 0 0 0 0 2.4L4.7 14l1.7 3 2.2-.8a7 7 0 0 0 2 1.2l.4 2.4h3.4l.4-2.4a7 7 0 0 0 2-1.2l2.2.8 1.7-3-1.8-1.4c.1-.4.1-.8.1-1.2Z"/></svg>
+          </span>
+          <span class="win-btn">—</span><span class="win-btn">×</span>
+        </div>
+        <div class="screen">
+          <div class="topbar"><div class="h-title">Server</div><span class="dot"></span><div class="pill">Running · LAN</div></div>
+          <div class="line"></div>
+          <div class="row"><div class="k">Local server</div><div class="opts"><span class="opt">Off</span><span class="opt sel">On</span></div></div>
+          <div class="row"><div class="k">Access</div><div class="opts"><span class="opt">This PC</span><span class="opt sel">LAN</span></div></div>
+          <div class="row"><div class="k">HTTP address</div><div class="v mono">http://192.168.1.100:8080</div></div>
+          <div class="row"><div class="k">UDP relay</div><div class="v mono">192.168.1.100:40000</div></div>
+          <div class="row"><div class="k">Network</div><div class="v dim">—</div></div>
+          <div class="callout"><b>Экран сервера:</b> всё о своём локальном сервере в одном месте. Участников своей сети видно на экране сети — туда можно вернуться иконкой Server.</div>
+          <div class="btn-main">Copy server address</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <b>Рекомендация:</b> не переключать экран автоматически при создании сервера. Вкладка появляется с коротким акцентом (≈1.5 с) и остаётся в title-bar навсегда, пока сервер «создан» (флаг сохраняется). Экран Server открывается только по клику. Так и форма не прерывается, и сервер всегда под рукой.<br>
+    <b>Альтернатива</b> (если хочется эффектнее): после первого запуска из формы показывать экран Server на 1 кадр нельзя — это выглядит как рывок; лучше оставить подсветку вкладки.
+  </div>
+</body>
+</html>

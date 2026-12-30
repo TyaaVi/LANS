@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>LANS — сравнение: карточки / без пузырей</title>
+<style>
+  :root {
+    --window:#0c0f15; --titlebar:#0a0c11; --titlebar-border:#161c27;
+    --panel:#131821; --panel2:#161c27; --border:#232c3b; --border-soft:#1c2431;
+    --text:#eef2f7; --soft:#b5c0cf; --muted:#7d899a; --dim:#5d6979;
+    --accent:#8fa8d6; --accent-strong:#6f8ab8; --success:#70daa4; --amber:#f0b84b; --danger:#ff7070;
+    --hover:rgba(143,168,214,.10); --row-hover:rgba(143,168,214,.05);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; background: #070a0f; color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background-image: radial-gradient(circle at 15% 0%, #101827 0, transparent 42%),
+                      radial-gradient(circle at 90% 100%, #0d1820 0, transparent 40%);
+  }
+  h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
+  .sub { margin: 0 0 18px; color: var(--muted); font-size: 12px; }
+  h2.section { margin: 18px 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .8px; }
+  h2.section span { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--dim); margin-left: 8px; }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: start; }
+  .win { background: var(--window); border: 1px solid var(--border-soft); border-radius: 12px; overflow: hidden; }
+
+  /* shared chrome */
+  .titlebar {
+    height: 34px; background: var(--titlebar); border-bottom: 1px solid var(--titlebar-border);
+    display: flex; align-items: center; padding: 0 12px; gap: 7px; color: #9ca9ba; font-size: 11.5px; font-weight: 600;
+  }
+  .titlebar .brand b { color: var(--accent); }
+  .titlebar .spacer { flex: 1; }
+  .win-btn { width: 24px; height: 22px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: #758295; font-size: 12px; }
+  .win-btn.active { background: rgba(143,168,214,.12); color: var(--accent); }
+
+  /* current (bubble) simplified versions */
+  .cur-body { padding: 12px 14px 14px; }
+  .cur-tabs { font-size: 12px; font-weight: 600; color: var(--muted); display: flex; gap: 16px; border-bottom: 1px solid var(--border-soft); padding-bottom: 8px; margin-bottom: 12px; }
+  .cur-tabs .on { color: var(--text); position: relative; }
+  .cur-tabs .on::after { content:""; position:absolute; left:0; right:0; bottom:-9px; height:2px; background: var(--accent); }
+  .cur-panel { border: 1px solid var(--border-soft); background: var(--panel); border-radius: 11px; overflow: hidden; }
+  .cur-row { height: 34px; display: flex; align-items: center; padding: 0 11px; border-bottom: 1px solid var(--border-soft); font-size: 10px; }
+  .cur-row:last-child { border-bottom: none; }
+  .cur-row .l { width: 100px; color: var(--muted); font-weight: 600; }
+  .cur-row .v { color: var(--soft); margin-left: auto; }
+  .cur-btn { margin-top: 12px; height: 34px; border-radius: 9px; background: #8fa8d6; color: #0d1522; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+  .cur-title { font-size: 18px; font-weight: 700; margin-bottom: 10px; }
+  .cur-actions { margin-left: auto; display: flex; gap: 4px; color: var(--muted); font-size: 11px; }
+  .cur-ip { color: var(--dim); font-family: Consolas, monospace; font-size: 9.5px; margin-left: 10px; }
+
+  /* new flat screens */
+  .screen { padding: 0 18px 16px; }
+  .topbar { height: 56px; display: flex; align-items: center; gap: 10px; }
+  .h-title { font-size: 22px; font-weight: 700; color: var(--text); }
+  .h-title.muted { color: var(--muted); }
+  .tab-line { position: relative; height: 1px; background: var(--border); margin: 0 0 4px; }
+  .tab-line .indicator { position: absolute; top: -1px; height: 2px; width: 138px; background: var(--accent); border-radius: 2px; }
+  .spacer { flex: 1; }
+  .top-actions { margin-left: auto; display: flex; align-items: center; }
+  .ia { width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  .ia svg { width: 16px; height: 16px; }
+  .ia.hover { color: var(--soft); background: var(--hover); border-radius: 8px; }
+  .ia.active { color: var(--accent); background: rgba(143,168,214,.12); border-radius: 8px; }
+
+  /* flat form */
+  .flat-rows { margin-top: 6px; }
+  .frow {
+    height: 50px; display: flex; align-items: center; padding: 0 2px;
+    border-bottom: 1px solid var(--border-soft); position: relative;
+  }
+  .frow .lbl { width: 150px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+  .frow .val { margin-left: auto; text-align: right; color: var(--text); font-size: 12.5px; }
+  .frow .val.field { padding: 5px 0 4px; border-bottom: 1px solid var(--border); min-width: 120px; }
+  .frow .val.field.focus { border-bottom-color: var(--accent); }
+  .frow .opts { margin-left: auto; display: flex; gap: 15px; align-items: center; }
+  .opt { font-size: 12px; font-weight: 600; color: var(--dim); position: relative; padding: 5px 0; }
+  .opt.sel { color: var(--accent); }
+  .opt.sel::after { content:""; position: absolute; left:-2px; right:-2px; bottom:-1px; height:2px; background: var(--accent); border-radius: 2px; }
+  .opt .sdot { display:inline-block; width:6px; height:6px; border-radius:50%; background: var(--success); margin-right: 6px; vertical-align: 1px; }
+  .fbtn {
+    margin-top: 18px; height: 44px; border-radius: 8px; background: rgba(143,168,214,.92); color: #0d1522;
+    display: flex; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 700;
+    box-shadow: 0 8px 24px rgba(143,168,214,.12);
+  }
+  .frow .hint { color: var(--dim); font-size: 10px; }
+
+  /* flat network */
+  .net-list { margin-top: 8px; }
+  .nrow {
+    height: 53px; display: flex; align-items: center; padding: 0 4px 0 12px;
+    border-bottom: 1px solid var(--border-soft); position: relative;
+  }
+  .nrow:last-child { border-bottom: none; }
+  .nrow.self::before { content:""; position:absolute; left:0; top:14px; bottom:14px; width:2px; background: var(--accent); border-radius: 0 2px 2px 0; }
+  .nrow.hover { background: var(--row-hover); }
+  .nrow.pending .nm { color: var(--soft); }
+  .nm { font-size: 13px; font-weight: 600; }
+  .role { font-size: 8.5px; font-weight: 700; letter-spacing: .35px; color: var(--muted); margin-left: 6px; text-transform: uppercase; }
+  .nip { font-family: Consolas, monospace; font-size: 10.5px; color: #a9b6c7; margin-top: 2px; }
+  .nip.dim { color: var(--dim); }
+  .nright { margin-left: auto; display: flex; align-items: center; gap: 7px; color: var(--soft); font-size: 10.5px; font-weight: 600; }
+  .spark { width: 34px; height: 12px; }
+  .pdot { width: 5px; height: 5px; border-radius: 50%; background: var(--dim); }
+  .net-head { font-size: 12px; font-weight: 700; margin-top: 12px; display: flex; align-items: baseline; gap: 6px; }
+  .net-head span { font-weight: 400; color: var(--muted); font-size: 10.5px; }
+  .ctx { width: max-content; margin: 8px 4px 0 auto; background: #1b2330; border: 1px solid #32425a; border-radius: 7px; padding: 4px; box-shadow: 0 10px 24px rgba(0,0,0,.45); }
+  .ctx-item { height: 25px; padding: 0 9px; display: flex; align-items: center; font-size: 10px; border-radius: 4px; white-space: nowrap; }
+  .ctx-item.approve { color: var(--accent); font-weight: 600; background: #263449; }
+  .ctx-item.deny { color: var(--danger); }
+
+  /* flat settings */
+  .settings-rows { margin-top: 6px; }
+  .srow { height: 44px; display: flex; align-items: center; padding: 0 2px; border-bottom: 1px solid var(--border-soft); }
+  .srow:last-child { border-bottom: none; }
+  .srow .lbl { width: 150px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+  .srow .opts { margin-left: auto; display: flex; gap: 15px; align-items: center; }
+  .srow .ver { margin-left: auto; color: var(--dim); font-size: 11px; }
+  .srow .chev { color: var(--dim); font-size: 13px; margin-left: 8px; }
+
+  /* callouts */
+  .callout {
+    margin-top: 10px; padding: 10px 11px; border-left: 2px solid var(--accent);
+    background: rgba(143,168,214,.06); color: var(--soft); font-size: 11px; line-height: 1.5;
+  }
+  .callout b { color: var(--text); }
+  .card-wrap {
+    background: rgba(19,24,33,.55); border: 1px solid var(--border-soft); border-radius: 14px; padding: 12px;
+  }
+  .floating-demo { display: flex; align-items: center; justify-content: center; min-height: 210px; background: #080b11; border: 1px solid var(--border-soft); border-radius: 12px; position: relative; }
+  .floating-demo .backdrop { position: absolute; inset: 0; background: rgba(6,9,13,.7); border-radius: 12px; }
+  .modal {
+    position: relative; width: 320px; background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 13px; padding: 15px 16px; box-shadow: 0 18px 48px rgba(0,0,0,.55);
+  }
+  .modal .mh { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .modal .ms { color: var(--accent); font-size: 22px; font-weight: 700; line-height: 1; }
+  .modal .mn { font-size: 17px; font-weight: 600; }
+  .modal .mv { margin-left: auto; color: var(--muted); font-size: 10px; }
+  .modal .md { color: var(--soft); font-size: 11px; margin-bottom: 4px; }
+  .modal .mf { color: var(--dim); font-size: 9.5px; margin-bottom: 12px; }
+  .modal .ml { height: 1px; background: var(--border-soft); margin-bottom: 9px; }
+  .modal .ma { display: flex; align-items: center; gap: 10px; font-size: 10.5px; font-weight: 600; color: var(--accent); }
+  .modal .ma .muted { color: var(--muted); font-weight: 500; margin-left: auto; }
+</style>
+</head>
+<body>
+  <h1>LANS — без «пузырей» <span style="font-weight:400;color:#5d6979;font-size:13px">(сравнение с текущим)</span></h1>
+  <p class="sub">Сверху — текущая логика с общей скруглённой панелью. Снизу — плоские открытые списки на фоне окна; «пузырь» остаётся только у плавающих оверлеев.</p>
+
+  <h2 class="section">Сейчас <span>панель-контейнер вокруг каждого блока</span></h2>
+  <div class="row">
+    <div class="win">
+      <div class="titlebar"><span class="brand">LAN<b>S</b></span><span class="spacer"></span><span class="win-btn active">⚙</span><span class="win-btn">—</span><span class="win-btn">×</span></div>
+      <div class="cur-body">
+        <div class="cur-tabs"><span class="on">Create network</span><span>Connect</span></div>
+        <div class="cur-panel">
+          <div class="cur-row"><span class="l">Transport</span><span class="v" style="color:var(--accent)">● Steam</span><span class="v" style="margin-left:14px">Custom server</span></div>
+          <div class="cur-row"><span class="l">Network name</span><span class="v" style="margin-left:auto">LAN</span></div>
+          <div class="cur-row"><span class="l">Your name</span><span class="v" style="margin-left:auto">Tyaa</span></div>
+          <div class="cur-row"><span class="l">Password</span><span class="v" style="margin-left:auto">••••</span></div>
+          <div class="cur-row"><span class="l">Approve guests</span><span class="v" style="margin-left:auto">Off</span><span class="v" style="margin-left:12px;color:var(--accent)">On</span></div>
+        </div>
+        <div class="cur-btn">Create network</div>
+      </div>
+    </div>
+    <div class="win">
+      <div class="titlebar"><span class="brand">LAN<b>S</b></span><span class="spacer"></span><span class="win-btn active">⚙</span><span class="win-btn">—</span><span class="win-btn">×</span></div>
+      <div class="cur-body">
+        <div class="cur-tabs"><span class="on" style="border:0">LAN</span><span class="v" style="margin-left:auto;color:var(--success)">●</span></div>
+        <div class="cur-panel">
+          <div class="cur-row"><span class="l">Tyaa <small>YOU</small></span><span class="cur-ip">10.42.0.2</span></div>
+          <div class="cur-row"><span class="l">Alice <small>GUEST</small></span><span class="cur-ip">10.42.0.3</span><span class="v">14 ms</span></div>
+          <div class="cur-row"><span class="l">Black <small>GUEST</small></span><span class="v" style="margin-left:auto;color:var(--dim)">Ожидает</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="win">
+      <div class="titlebar"><span class="brand">LAN<b>S</b></span><span class="spacer"></span><span class="win-btn active">⚙</span><span class="win-btn">—</span><span class="win-btn">×</span></div>
+      <div class="cur-body">
+        <div class="cur-title">Settings</div>
+        <div class="cur-panel">
+          <div class="cur-row"><span class="l">Language</span><span class="v">System</span><span class="v" style="margin-left:12px">Russian</span><span class="v" style="margin-left:12px">English</span></div>
+          <div class="cur-row"><span class="l">Theme</span><span class="v">System</span><span class="v" style="margin-left:12px">Dark</span><span class="v" style="margin-left:12px">Light</span></div>
+          <div class="cur-row"><span class="l">Notifications</span><span class="v">Off</span><span class="v" style="margin-left:12px;color:var(--accent)">On</span></div>
+          <div class="cur-row"><span class="l">Minimize to tray</span><span class="v">Off</span><span class="v" style="margin-left:12px;color:var(--accent)">On</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="section">Без пузырей <span>строки и разделители на фоне окна, карточка — только у оверлеев</span></h2>
+  <div class="row">
+    <!-- flat create -->
+    <div class="card-wrap">
+      <div class="win">
+        <div class="titlebar"><span class="brand">LAN<b>S</b></span><span class="spacer"></span><span class="win-btn active">⚙</span><span class="win-btn">—</span><span class="win-btn">×</span></div>
+        <div class="screen">
+          <div class="topbar">
+            <div class="h-title">Create network</div>
+            <div class="h-title muted" style="margin-left:22px;font-size:18px;font-weight:600">Connect</div>
+            <div class="spacer"></div>
+            <div style="width:6px;height:6px;border-radius:50%;background:var(--success)"></div>
+            <div style="font-size:10.5px;color:var(--muted);font-weight:600">Steam</div>
+          </div>
+          <div class="tab-line"><div class="indicator"></div></div>
+          <div class="flat-rows">
+            <div class="frow">
+              <div class="lbl">Transport</div>
+              <div class="opts"><span class="opt sel"><span class="sdot"></span>Steam</span><span class="opt">Custom server</span></div>
+            </div>
+            <div class="frow"><div class="lbl">Network name</div><div class="val field focus" style="min-width:150px">LAN</div></div>
+            <div class="frow"><div class="lbl">Your name</div><div class="val field" style="min-width:150px">Tyaa</div></div>
+            <div class="frow"><div class="lbl">Password</div><div class="val field" style="min-width:150px">••••</div></div>
+            <div class="frow"><div class="lbl">Approve guests</div><div class="opts"><span class="opt">Off</span><span class="opt sel">On</span></div></div>
+          </div>
+          <div class="fbtn">Create network</div>
+        </div>
+      </div>
+      <div class="callout"><b>Форма:</b> нет внешней коробки и заливки; строки разделены тонкими линиями, значения справа с нижней линией; фокус — акцентная линия.</div>
+    </div>
+
+    <!-- flat network -->
+    <div class="card-wrap">
+      <div class="win">
+        <div class="titlebar"><span class="brand">LAN<b>S</b></span><span class="spacer"></span><span class="win-btn active">⚙</span><span class="win-btn">—</span><span class="win-btn">×</span></div>
+        <div class="screen">
+          <div class="topbar">
+            <div class="h-title">LAN</div>
+            <div style="width:10px;height:10px;border-radius:50%;background:var(--success);margin-left:2px"></div>
+            <div class="spacer"></div>
+            <div class="top-actions">
+              <div class="ia hover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></div>
+              <div class="ia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 7h14M5 12h14M5 17h14"/></svg></div>
+              <div class="ia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></div>
+              <div class="ia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4M9 12h9"/></svg></div>
+            </div>
+          </div>
+          <div class="tab-line"></div>
+          <div class="net-head">Participants <span>3</span></div>
+          <div class="net-list">
+            <div class="nrow self">
+              <div><div class="nm">Tyaa<span class="role">you</span></div><div class="nip">10.42.0.2</div></div>
+            </div>
+            <div class="nrow hover">
+              <div><div class="nm">Alice<span class="role">guest</span></div><div class="nip">10.42.0.3</div></div>
+              <div class="nright"><span>14 ms</span><svg class="spark" viewBox="0 0 34 12" fill="none" stroke="#70daa4" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M1 7 L6 5 L11 8 L16 6 L21 7 L26 4 L33 6"/></svg></div>
+            </div>
+            <div class="nrow pending">
+              <div><div class="nm">Black<span class="role">guest</span></div><div class="nip dim">Ожидает</div></div>
+              <div class="nright"><span class="pdot"></span></div>
+            </div>
+          </div>
+          <div class="ctx"><div class="ctx-item approve">Принять</div><div class="ctx-item deny">Отклонить</div></div>
+        </div>
+      </div>
+      <div class="callout"><b>Сеть:</b> список участников без общей панели; строки на всю ширину, self — с акцентной чертой слева, hover — мягкая заливка.</div>
+    </div>
+
+    <!-- flat settings -->
+    <div class="card-wrap">
+      <div class="win">
+        <div class="titlebar"><span class="brand">LAN<b>S</b></span><span class="spacer"></span><span class="win-btn active">⚙</span><span class="win-btn">—</span><span class="win-btn">×</span></div>
+        <div class="screen">
+          <div class="topbar"><div class="h-title">Settings</div></div>
+          <div class="tab-line"></div>
+          <div class="settings-rows">
+            <div class="srow"><div class="lbl">Language</div><div class="opts"><span class="opt sel">System</span><span class="opt">Russian</span><span class="opt">English</span></div></div>
+            <div class="srow"><div class="lbl">Theme</div><div class="opts"><span class="opt sel">System</span><span class="opt">Dark</span><span class="opt">Light</span></div></div>
+            <div class="srow"><div class="lbl">Auto-connect</div><div class="opts"><span class="opt">Off</span><span class="opt sel">On</span></div></div>
+            <div class="srow"><div class="lbl">Background ping</div><div class="opts"><span class="opt">Off</span><span class="opt sel">10s</span><span class="opt">30s</span><span class="opt">1m</span></div></div>
+            <div class="srow"><div class="lbl">Notifications</div><div class="opts"><span class="opt">Off</span><span class="opt sel">On</span></div></div>
+            <div class="srow"><div class="lbl">Start in tray</div><div class="opts"><span class="opt">Off</span><span class="opt sel">On</span></div></div>
+            <div class="srow"><div class="lbl">Minimize to tray</div><div class="opts"><span class="opt">Off</span><span class="opt sel">On</span></div></div>
+            <div class="srow"><div class="lbl">About</div><span class="ver">v1.0.4</span><span class="chev">›</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="callout"><b>Настройки:</b> вместо панели-«пузыря» — 8 открытых строк с разделителями; выбранный пункт подчёркнут, переключатели у правого края.</div>
+    </div>
+  </div>
+
+  <h2 class="section">Оверлеи <span>здесь «пузырь» уместен: модалка парит над плоским окном</span></h2>
+  <div class="row">
+    <div class="card-wrap">
+      <div class="floating-demo">
+        <div class="backdrop"></div>
+        <div class="modal">
+          <div class="mh"><div class="ms">S</div><div class="mn">LANS</div><div class="mv">Версия 1.0.4</div></div>
+          <div class="md">Виртуальная локальная сеть для игры по LAN.</div>
+          <div class="mf">Адаптер LANS · P2P и релей · Steam LAN</div>
+          <div class="ml"></div>
+          <div class="ma"><span>Проверить обновления</span><span>Экспорт диагностики</span><span class="muted">⌂</span></div>
+        </div>
+      </div>
+      <div class="callout"><b>Правило:</b> тень + скругление + рамка только у плавающих поверхностей (модалки, поповеры, меню, уведомления). Основной контент — плоский.</div>
+    </div>
+    <div class="card-wrap" style="grid-column: span 2">
+      <div class="callout" style="margin-top:0">
+        <b>Что меняется по сравнению с текущим:</b> убираем общий скруглённый контейнер и заливку у форм, списка участников и настроек; вместо этого — тонкие линии-разделители на всю ширину, строгая сетка «подпись слева — значение справа», акцентные подчёркивания у выбранных пунктов и полей в фокусе. Главная кнопка — широкая плоская полоса с лёгкой заливкой и мягкой тенью. Визуальная иерархия строится на типографике, отступах и линиях, а не на вложенных коробках.
+      </div>
+    </div>
+  </div>
+</body>
+</html>

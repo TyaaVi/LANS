@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>LANS — установщик (вариант 1)</title>
+<style>
+  :root {
+    --window: #0c0f15;
+    --titlebar: #0a0c11;
+    --titlebar-border: #161c27;
+    --border-soft: #1c2431;
+    --text: #eef2f7;
+    --soft: #b5c0cf;
+    --muted: #7d899a;
+    --dim: #5d6979;
+    --accent: #8fa8d6;
+    --accent-strong: #6f8ab8;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    padding: 34px;
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background-color: #070a0f;
+    background-image:
+      radial-gradient(circle at 15% 0%, #101827 0, transparent 42%),
+      radial-gradient(circle at 90% 100%, #0d1820 0, transparent 40%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+  }
+  .caption {
+    width: 460px;
+    margin: 0 0 14px;
+    color: var(--dim);
+    font-size: 12px;
+    letter-spacing: .2px;
+  }
+  .caption b { color: var(--muted); font-weight: 600; }
+
+  .installer {
+    width: 460px;
+    height: 300px;
+    display: flex;
+    flex-direction: column;
+    background: var(--window);
+    border: 1px solid var(--border-soft);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 28px 80px rgba(0, 0, 0, .58), 0 1px 0 rgba(255, 255, 255, .025) inset;
+  }
+  .titlebar {
+    height: 42px;
+    flex: 0 0 42px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--titlebar);
+    border-bottom: 1px solid var(--titlebar-border);
+    color: #9ca9ba;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .titlebar .brand b { color: var(--accent); }
+  .titlebar .spacer { flex: 1; }
+  .win-btn {
+    width: 24px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #758295;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .body {
+    flex: 1;
+    padding: 0 36px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .brandline {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 26px;
+  }
+  .logo {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border-radius: 9px;
+    overflow: hidden;
+  }
+  .wordmark {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: .3px;
+    line-height: 1;
+  }
+  .wordmark b { color: var(--accent); }
+
+  .status {
+    margin: 0 0 14px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .track {
+    height: 2px;
+    border-radius: 2px;
+    background: var(--border-soft);
+    overflow: hidden;
+  }
+  .fill {
+    width: 64%;
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--accent-strong), var(--accent));
+  }
+  .progress-meta {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--dim);
+    font-size: 10.5px;
+  }
+  .progress-meta .percent {
+    color: var(--accent);
+    font-family: Consolas, monospace;
+  }
+
+  .footer {
+    flex: 0 0 auto;
+    padding: 14px 36px;
+    border-top: 1px solid var(--border-soft);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .uac {
+    color: var(--dim);
+    font-size: 10px;
+  }
+  .cancel {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+  <div class="caption"><b>LANS · установщик</b> — вариант 1: минималистичная страница, 460×300</div>
+  <div class="installer">
+    <div class="titlebar">
+      <span class="brand">LAN<b>S</b></span>
+      <span class="spacer"></span>
+      <span class="win-btn">−</span>
+      <span class="win-btn">×</span>
+    </div>
+
+    <div class="body">
+      <div class="brandline">
+        <div class="logo">
+          <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+            <defs>
+              <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#1a1e29"/>
+                <stop offset="1" stop-color="#0e1118"/>
+              </linearGradient>
+            </defs>
+            <rect width="36" height="36" rx="9" fill="url(#tile)"/>
+            <g fill="#8fa8d6">
+              <rect x="13.5" y="6" width="10" height="3.4" rx="0.6"/>
+              <rect x="10" y="9.4" width="3.4" height="3.4" rx="0.6"/>
+              <rect x="23.5" y="9.4" width="3.4" height="3.4" rx="0.6"/>
+              <rect x="10" y="12.8" width="3.4" height="3.4" rx="0.6"/>
+              <rect x="13.5" y="16.2" width="10" height="3.4" rx="0.6"/>
+              <rect x="23.5" y="19.6" width="3.4" height="3.4" rx="0.6"/>
+              <rect x="10" y="23" width="3.4" height="3.4" rx="0.6"/>
+              <rect x="13.5" y="26.4" width="10" height="3.4" rx="0.6"/>
+            </g>
+          </svg>
+        </div>
+        <div class="wordmark">LAN<b>S</b></div>
+      </div>
+
+      <p class="status">Установка LANS…</p>
+      <div class="track"><div class="fill"></div></div>
+      <div class="progress-meta">
+        <span>Копирование файлов</span>
+        <span class="percent">64%</span>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div class="uac">Потребуется подтверждение UAC для TAP-драйвера и службы</div>
+      <div class="cancel">Отмена</div>
+    </div>
+  </div>
+</body>
+</html>

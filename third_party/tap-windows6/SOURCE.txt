@@ -1,0 +1,6 @@
+﻿TAP-Windows6 9.27.0 driver files (Windows 10+)
+Upstream: https://github.com/OpenVPN/tap-windows6/releases/tag/9.27.0
+Source:   https://github.com/OpenVPN/tap-windows6
+License:  GPL-2.0 (see COPYING and COPYRIGHT.GPL)
+Contains devcon.exe from Microsoft Windows-driver-samples (used to install the driver).
+Bundled unmodified from dist.win10.zip of the 9.27.0 release.

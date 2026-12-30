@@ -1,0 +1,7 @@
+[package]
+name = "lans-core"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]

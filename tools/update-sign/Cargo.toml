@@ -1,0 +1,8 @@
+[package]
+name = "update-sign"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+ring = { workspace = true }

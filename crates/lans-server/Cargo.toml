@@ -1,0 +1,29 @@
+[package]
+name = "lans-server"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+name = "lans_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "lans-server"
+path = "src/main.rs"
+
+[dependencies]
+lans-core = { workspace = true }
+axum = { workspace = true }
+clap = { workspace = true }
+ring = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+lans-client = { workspace = true }
+lans-platform = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8.1"

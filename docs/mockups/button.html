@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>LANS — главная кнопка</title>
+<style>
+  :root {
+    --window:#0c0f15; --titlebar:#0a0c11; --titlebar-border:#161c27;
+    --panel:#131821; --panel2:#161c27; --border:#232c3b; --border-soft:#1c2431;
+    --text:#eef2f7; --soft:#b5c0cf; --muted:#7d899a; --dim:#5d6979;
+    --accent:#8fa8d6; --primary:#94acd9; --primary-hover:#a6bbe2; --ink:#0d1522;
+    --success:#70daa4; --amber:#f0b84b; --danger:#ff7070;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; padding:24px; background:#070a0f; color:var(--text);
+    font-family:"Segoe UI", system-ui, sans-serif;
+    background-image: radial-gradient(circle at 15% 0%, #101827 0, transparent 42%),
+                      radial-gradient(circle at 90% 100%, #0d1820 0, transparent 40%);
+  }
+  h1 { margin:0 0 5px; font-size:22px; font-weight:600; }
+  .sub { margin:0 0 18px; color:var(--muted); font-size:12px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:16px; align-items:start; }
+  .card { background:rgba(19,24,33,.62); border:1px solid var(--border-soft); border-radius:15px; padding:15px; }
+  .card h2 { margin:0 0 4px; font-size:13.5px; font-weight:600; }
+  .card .note { margin:0 0 12px; color:var(--muted); font-size:11px; line-height:1.45; min-height:46px; }
+  .stage { background:var(--window); border:1px solid var(--border-soft); border-radius:11px; padding:16px; }
+  .ctx-label { font-size:10px; color:var(--dim); text-transform:uppercase; letter-spacing:.6px; margin-bottom:10px; }
+  .mock-rows { margin-bottom:16px; }
+  .mock-row { height:34px; display:flex; align-items:center; border-bottom:1px solid var(--border-soft); font-size:10.5px; }
+  .mock-row:last-child { border-bottom:none; }
+  .mock-row .l { color:var(--muted); width:95px; font-weight:600; }
+  .mock-row .v { margin-left:auto; color:var(--soft); }
+
+  /* 1. current */
+  .btn-current {
+    height:42px; border-radius:10px; background:var(--primary); color:var(--ink);
+    display:flex; align-items:center; justify-content:center;
+    font-size:12.5px; font-weight:700; letter-spacing:.1px;
+  }
+  .btn-current.hover { background:var(--primary-hover); }
+
+  /* 2. recommended: flat action bar, text left + arrow right, subtle tint + hairline */
+  .btn-action {
+    position:relative; height:46px; border-radius:6px;
+    background:rgba(143,168,214,.11);
+    border:1px solid rgba(143,168,214,.40);
+    color:var(--accent);
+    display:flex; align-items:center; padding:0 16px;
+    font-size:12.5px; font-weight:700; letter-spacing:.15px;
+    transition: background .14s ease, border-color .14s ease, color .14s ease, transform .10s ease;
+  }
+  .btn-action .arrow { margin-left:auto; font-size:15px; font-weight:600; transition: transform .14s ease; }
+  .btn-action:hover { background:rgba(143,168,214,.19); border-color:rgba(143,168,214,.68); color:var(--text); }
+  .btn-action:hover .arrow { transform:translateX(2px); }
+  .btn-action:active { background:rgba(143,168,214,.26); transform:scale(.994); }
+  .btn-action.disabled { background:transparent; border-color:var(--border-soft); color:var(--dim); }
+  .btn-action.disabled .arrow { opacity:.35; }
+  .btn-action.loading { background:rgba(143,168,214,.07); border-color:rgba(143,168,214,.24); color:var(--soft); }
+  .spinner { width:13px; height:13px; border-radius:50%; border:1.6px solid rgba(181,192,207,.25); border-top-color:var(--accent); margin-right:9px; }
+
+  /* 3. quiet solid flat: squared corners, accent fill but no rounded pill */
+  .btn-solid-flat {
+    height:46px; border-radius:4px; background:var(--accent); color:var(--ink);
+    display:flex; align-items:center; justify-content:center;
+    font-size:12.5px; font-weight:700; letter-spacing:.15px;
+    box-shadow:0 6px 18px rgba(143,168,214,.10);
+    transition: background .14s ease, transform .10s ease;
+  }
+  .btn-solid-flat:hover { background:#a3b9df; }
+  .btn-solid-flat:active { background:#839ccc; transform:scale(.994); }
+  .btn-solid-flat.disabled { background:#232b38; color:#677386; box-shadow:none; }
+
+  .states { margin-top:14px; display:flex; flex-direction:column; gap:9px; }
+  .state { display:flex; align-items:center; gap:10px; font-size:10px; color:var(--dim); }
+  .state .tag { width:58px; text-align:right; flex:none; }
+  .state .btn-action, .state .btn-solid-flat { flex:1; height:38px; font-size:11.5px; padding:0 12px; }
+  .callout { margin-top:12px; padding:9px 10px; border-left:2px solid var(--accent); background:rgba(143,168,214,.06); color:var(--soft); font-size:10.5px; line-height:1.45; }
+  .callout b { color:var(--text); }
+  .chip { display:inline-block; font-size:9.5px; color:var(--dim); border:1px solid var(--border); border-radius:5px; padding:1px 6px; margin-left:6px; }
+</style>
+</head>
+<body>
+  <h1>LANS — главная кнопка <span style="font-weight:400;color:#5d6979;font-size:13px">(обновлённое сравнение)</span></h1>
+  <p class="sub">Вариант 1 — текущая залитая капсула. Вариант 2 — новая плоская полоса-действие: без сплошной заливки, текст слева, стрелка справа. Вариант 3 — компромисс: сплошная заливка, но почти без скругления.</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1. Сейчас <span class="chip">капсула</span></h2>
+      <p class="note">Сплошная светло-синяя заливка, радиус 10, текст по центру. Стандартно, но выглядит как отдельный «пузырь».</p>
+      <div class="stage">
+        <div class="ctx-label">Create network</div>
+        <div class="mock-rows">
+          <div class="mock-row"><span class="l">Transport</span><span class="v">Steam</span></div>
+          <div class="mock-row"><span class="l">Network name</span><span class="v">LAN</span></div>
+          <div class="mock-row"><span class="l">Your name</span><span class="v">Tyaa</span></div>
+        </div>
+        <div class="btn-current">Create network</div>
+        <div class="states">
+          <div class="state"><span class="tag">hover</span><div class="btn-current hover">Create network</div></div>
+        </div>
+      </div>
+      <div class="callout">Можно оставить как есть — привычно и понятно.</div>
+    </div>
+
+    <div class="card">
+      <h2>2. Плоская полоса-действие <span class="chip">рекомендую</span></h2>
+      <p class="note">Не залитая кнопка: полупрозрачная тонировка, тонкая акцентная рамка, текст прижат влево, стрелка справа. Воспринимается как строка действия, а не пузырь.</p>
+      <div class="stage">
+        <div class="ctx-label">Create network</div>
+        <div class="mock-rows">
+          <div class="mock-row"><span class="l">Transport</span><span class="v">Steam</span></div>
+          <div class="mock-row"><span class="l">Network name</span><span class="v">LAN</span></div>
+          <div class="mock-row"><span class="l">Your name</span><span class="v">Tyaa</span></div>
+        </div>
+        <div class="btn-action"><span>Create network</span><span class="arrow">→</span></div>
+        <div class="states">
+          <div class="state"><span class="tag">hover</span><div class="btn-action" style="background:rgba(143,168,214,.19);border-color:rgba(143,168,214,.68);color:var(--text)"><span>Create network</span><span class="arrow" style="transform:translateX(2px)">→</span></div></div>
+          <div class="state"><span class="tag">pressed</span><div class="btn-action" style="background:rgba(143,168,214,.26);transform:scale(.994)"><span>Create network</span><span class="arrow">→</span></div></div>
+          <div class="state"><span class="tag">loading</span><div class="btn-action loading"><span class="spinner"></span><span>Creating…</span><span class="arrow">→</span></div></div>
+          <div class="state"><span class="tag">disabled</span><div class="btn-action disabled"><span>Create network</span><span class="arrow">→</span></div></div>
+        </div>
+      </div>
+      <div class="callout"><b>Почему это:</b> сохраняет ширину и заметность CTA, но убирает ощущение «кнопки-пузыря»; стрелка даёт понятное направление действия, hover двигает её на 2px.</div>
+    </div>
+
+    <div class="card">
+      <h2>3. Сплошная, почти без скругления <span class="chip">компромисс</span></h2>
+      <p class="note">Привычная заливка, но радиус всего 4px и без градиента/капсулы — строгая плоская полоса.</p>
+      <div class="stage">
+        <div class="ctx-label">Create network</div>
+        <div class="mock-rows">
+          <div class="mock-row"><span class="l">Transport</span><span class="v">Steam</span></div>
+          <div class="mock-row"><span class="l">Network name</span><span class="v">LAN</span></div>
+          <div class="mock-row"><span class="l">Your name</span><span class="v">Tyaa</span></div>
+        </div>
+        <div class="btn-solid-flat">Create network</div>
+        <div class="states">
+          <div class="state"><span class="tag">hover</span><div class="btn-solid-flat" style="background:#a3b9df">Create network</div></div>
+          <div class="state"><span class="tag">disabled</span><div class="btn-solid-flat disabled">Create network</div></div>
+        </div>
+      </div>
+      <div class="callout">Максимально близко к текущему, но без «капсульности». Менее выразительно, чем вариант 2.</div>
+    </div>
+  </div>
+</body>
+</html>

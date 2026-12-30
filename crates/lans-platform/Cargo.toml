@@ -1,0 +1,10 @@
+[package]
+name = "lans-platform"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+lans-core = { workspace = true }
+ring = { workspace = true }
+tun-rs = { workspace = true }

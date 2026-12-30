@@ -1,0 +1,42 @@
+services:
+  lans:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    command:
+      - --http
+      - 0.0.0.0:8080
+      - --udp
+      - 0.0.0.0:40000
+      - --public-relay
+      - ${PUBLIC_RELAY:?set PUBLIC_RELAY=vpn.example.com:40000}
+      - --state-file
+      - /data/state.json
+      - --trust-proxy
+    volumes:
+      - lans-data:/data
+    ports:
+      - "40000:40000/udp"
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - lans
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN=vpn.example.com}
+    volumes:
+      - ./Caddyfile.docker:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  lans-data:
+  caddy-data:
+  caddy-config:
