@@ -143,15 +143,19 @@ struct UpdateConfig {
 }
 
 fn env_or_build(name: &str, build_value: Option<&'static str>) -> Option<String> {
-    std::env::var(name)
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .or_else(|| {
-            build_value
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(str::to_owned)
-        })
+    // Runtime overrides are useful for local development, but release builds
+    // must only trust the repository/key embedded at compile time.
+    #[cfg(debug_assertions)]
+    if let Ok(value) = std::env::var(name)
+        && !value.trim().is_empty()
+    {
+        return Some(value);
+    }
+    let _ = name;
+    build_value
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
 }
 
 fn update_config() -> Option<UpdateConfig> {
@@ -362,7 +366,7 @@ fn download_installer(manifest: &UpdateManifest) -> Result<PathBuf, String> {
 
 /// Start the downloaded NSIS installer. Windows shows UAC because the
 /// installer requests administrator rights.
-pub fn launch_installer(path: &Path) -> Result<(), String> {
+pub fn launch_installer(path: &Path, expected_sha256: Option<&str>) -> Result<(), String> {
     if !path.is_file() {
         return Err("installer file is missing".to_owned());
     }
@@ -372,6 +376,11 @@ pub fn launch_installer(path: &Path) -> Result<(), String> {
         .is_none_or(|ext| !ext.eq_ignore_ascii_case("exe"))
     {
         return Err("installer must be an .exe".to_owned());
+    }
+    let expected = expected_sha256.ok_or_else(|| "installer checksum is missing".to_owned())?;
+    let bytes = std::fs::read(path).map_err(|err| err.to_string())?;
+    if !sha256_bytes(&bytes).eq_ignore_ascii_case(expected) {
+        return Err("installer SHA-256 changed before launch".to_owned());
     }
     #[cfg(target_os = "windows")]
     {
@@ -490,5 +499,15 @@ mod tests {
             sha256_bytes(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn launch_installer_rejects_missing_or_mismatched_checksum() {
+        let path =
+            std::env::temp_dir().join(format!("lans-update-test-{}.exe", std::process::id()));
+        std::fs::write(&path, b"installer bytes").unwrap();
+        assert!(launch_installer(&path, None).is_err());
+        assert!(launch_installer(&path, Some(&"0".repeat(64))).is_err());
+        let _ = std::fs::remove_file(&path);
     }
 }

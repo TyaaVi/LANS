@@ -9,6 +9,8 @@ pub mod session;
 #[cfg(feature = "steam")]
 pub mod steam;
 #[cfg(feature = "steam")]
+pub mod steam_lobby;
+#[cfg(feature = "steam")]
 pub mod steam_session;
 
 pub use api::{
@@ -29,6 +31,8 @@ pub use steam::{
     respond_steam_join, shutdown_steam, steam_password_hash, steam_token_hex_from_code,
     transfer_steam_host,
 };
+#[cfg(feature = "steam")]
+pub use steam_lobby::{SteamLobby, SteamLobbyUpdate, SteamLobbyWatcher};
 #[cfg(feature = "steam")]
 pub use steam_session::{run_steam_host_events, run_steam_join_events};
 

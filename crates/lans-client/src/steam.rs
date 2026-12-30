@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, Write as _};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc as std_mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -27,7 +27,9 @@ use steamworks::networking_types::{
     ListenSocketEvent, NetworkingConfigEntry, NetworkingConnectionState, NetworkingIdentity,
     SendFlags,
 };
-use steamworks::{AppId, Client, SteamId, SteamServerConnectFailure, SteamServersDisconnected};
+use steamworks::{
+    AppId, Client, LobbyId, LobbyType, SteamId, SteamServerConnectFailure, SteamServersDisconnected,
+};
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::mpsc;
 
@@ -126,6 +128,7 @@ const HANDOFF_ACK_TIMEOUT: Duration = Duration::from_millis(2000);
 const HANDOFF_FLUSH_DELAY: Duration = Duration::from_millis(300);
 
 static STEAM_CLIENT: Mutex<Option<Client>> = Mutex::new(None);
+static STEAM_WATCHERS: AtomicUsize = AtomicUsize::new(0);
 static CALLBACK_LOCK: Mutex<()> = Mutex::new(());
 static STEAM_KICK_TX: Mutex<Option<std_mpsc::Sender<NodeId>>> = Mutex::new(None);
 static STEAM_HANDOFF_TX: Mutex<Option<std_mpsc::Sender<NodeId>>> = Mutex::new(None);
@@ -135,7 +138,7 @@ fn steam_err(context: &str, err: impl std::fmt::Debug) -> RelayError {
     RelayError::Io(io::Error::other(format!("{context}: {err:?}")))
 }
 
-fn steam_client() -> Result<Client, RelayError> {
+pub(crate) fn steam_client() -> Result<Client, RelayError> {
     let mut guard = STEAM_CLIENT.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(client) = guard.as_ref() {
         // Reuse the single Steamworks instance while Steam is still logged in;
@@ -159,15 +162,39 @@ pub(crate) fn clear_host_channels() {
     *STEAM_APPROVAL_TX.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-/// Release the Steamworks client after a session ends so Steam no longer shows
-/// the test app ("Spacewar") while LANS only sits in the tray.
-pub fn shutdown_steam() {
-    clear_host_channels();
+fn drop_steam_client() {
     let client = STEAM_CLIENT
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .take();
     drop(client);
+}
+
+/// Release the Steamworks client after a session ends so Steam no longer shows
+/// the test app ("Spacewar") while LANS only sits in the tray. While the lobby
+/// browser is running in this process the client stays alive for it.
+pub fn shutdown_steam() {
+    clear_host_channels();
+    if STEAM_WATCHERS.load(Ordering::SeqCst) == 0 {
+        drop_steam_client();
+    }
+}
+
+/// Keep the shared Steam client alive while the friends-lobby browser runs.
+pub(crate) fn steam_watch_begin() {
+    STEAM_WATCHERS.fetch_add(1, Ordering::SeqCst);
+}
+
+pub(crate) fn steam_watch_end() {
+    if STEAM_WATCHERS.fetch_sub(1, Ordering::SeqCst) == 1 {
+        drop_steam_client();
+    }
+}
+
+/// Drop the shared client after Steam reports it is logged out so the next
+/// watcher iteration can initialize it again cleanly.
+pub(crate) fn steam_reset_client() {
+    drop_steam_client();
 }
 
 /// Ask the active Steam host session to remove a guest and tell it to leave.
@@ -207,9 +234,74 @@ pub fn respond_steam_join(node_id: NodeId, approve: bool) -> Result<(), RelayErr
         .map_err(|_| RelayError::Io(io::Error::other("Steam host session is gone")))
 }
 
-fn run_callbacks(client: &Client) {
+pub(crate) fn run_callbacks(client: &Client) {
     let _guard = CALLBACK_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     client.run_callbacks();
+}
+
+/// Steam FriendsOnly lobby metadata used to discover open LANS networks.
+/// The host publishes this metadata and friends read it from the lobby list.
+struct HostLobbyAdvert {
+    metadata: crate::steam_lobby::HostLobbyMetadata,
+    result: Arc<Mutex<Option<Result<LobbyId, String>>>>,
+    published: Arc<Mutex<Option<LobbyId>>>,
+}
+
+impl HostLobbyAdvert {
+    fn start(
+        client: &Client,
+        network_name: &str,
+        token: [u8; 16],
+        has_password: bool,
+        approval_required: bool,
+    ) -> Result<Self, RelayError> {
+        let metadata = crate::steam_lobby::HostLobbyMetadata {
+            network_name: network_name.trim().to_owned(),
+            token,
+            has_password,
+            approval_required,
+        };
+        let result = Arc::new(Mutex::new(None));
+        let result_cb = Arc::clone(&result);
+        client
+            .matchmaking()
+            .create_lobby(LobbyType::FriendsOnly, 9, move |created| {
+                let mut slot = result_cb.lock().unwrap_or_else(|e| e.into_inner());
+                *slot = Some(created.map_err(|err| format!("{err:?}")));
+            });
+        Ok(Self {
+            metadata,
+            result,
+            published: Arc::new(Mutex::new(None)),
+        })
+    }
+
+    fn progress(&self, client: &Client) {
+        let Some(result) = self.result.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+            return;
+        };
+        let Ok(lobby) = result else {
+            return;
+        };
+        let mm = client.matchmaking();
+        for (key, value) in self.metadata.entries() {
+            mm.set_lobby_data(lobby, key, &value);
+        }
+        mm.set_lobby_joinable(lobby, true);
+        *self.published.lock().unwrap_or_else(|e| e.into_inner()) = Some(lobby);
+    }
+
+    fn leave(&self, client: &Client) {
+        self.progress(client);
+        if let Some(lobby) = self
+            .published
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+        {
+            client.matchmaking().leave_lobby(lobby);
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -518,6 +610,13 @@ impl SteamTransport {
         let thread_state = Arc::clone(&state);
         let thread_tx = inbound_tx.clone();
         let thread_stop = Arc::clone(&stop);
+        let host_lobby = HostLobbyAdvert::start(
+            &client,
+            network_name,
+            token,
+            password_hash != [0u8; 32],
+            approval_required,
+        )?;
         let thread = std::thread::Builder::new()
             .name("lans-steam-host".to_owned())
             .spawn(move || {
@@ -531,6 +630,7 @@ impl SteamTransport {
                     kick_rx,
                     handoff_rx,
                     approval_rx,
+                    Some(host_lobby),
                 );
             })
             .map_err(|err| steam_err("spawn Steam host thread", err))?;
@@ -710,6 +810,7 @@ impl SteamTransport {
                     kick_rx,
                     handoff_rx,
                     approval_rx,
+                    None,
                 );
             })
             .map_err(|err| steam_err("spawn Steam guest thread", err))?;
@@ -1071,6 +1172,7 @@ fn transport_loop(
     kick_rx: std_mpsc::Receiver<NodeId>,
     handoff_rx: std_mpsc::Receiver<NodeId>,
     approval_rx: std_mpsc::Receiver<(NodeId, bool)>,
+    host_lobby: Option<HostLobbyAdvert>,
 ) {
     let steam_offline = Arc::new(AtomicBool::new(false));
     let offline_cb = Arc::clone(&steam_offline);
@@ -1090,6 +1192,9 @@ fn transport_loop(
 
     while !stop.load(Ordering::SeqCst) {
         run_callbacks(&client);
+        if let Some(lobby) = host_lobby.as_ref() {
+            lobby.progress(&client);
+        }
         let now = Instant::now();
 
         if last_steam_check.elapsed() >= STEAM_CHECK_INTERVAL {
@@ -1342,6 +1447,9 @@ fn transport_loop(
             }
         }
         std::thread::sleep(Duration::from_millis(2));
+    }
+    if let Some(lobby) = host_lobby.as_ref() {
+        lobby.leave(&client);
     }
 }
 

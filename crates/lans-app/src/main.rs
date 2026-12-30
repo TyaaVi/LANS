@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 use i18n::Lang;
+use lans_client::{SteamLobby, SteamLobbyUpdate, SteamLobbyWatcher};
 use lans_core::NodeId;
 use local_server::{LocalServer, LocalServerError};
 use settings::{AppSettings, CloseAction, Language, ThemeSetting};
@@ -39,7 +40,6 @@ use ui::{
 use update::{UpdateStatus, Updater};
 use worker::{WorkerCommand, WorkerConnection, WorkerEvent};
 
-const INVITE_PREFIX: &str = "lans://join?";
 const WINDOW_W: f32 = 540.0;
 const WINDOW_H: f32 = 564.0;
 const TITLEBAR_H: f32 = 42.0;
@@ -103,43 +103,14 @@ enum FieldId {
     Server,
 }
 
-fn pct_decode(value: &str) -> Option<String> {
-    let bytes = value.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
-            let high = *bytes.get(index + 1)?;
-            let low = *bytes.get(index + 2)?;
-            let hex = |b: u8| match b {
-                b'0'..=b'9' => Some(b - b'0'),
-                b'a'..=b'f' => Some(b - b'a' + 10),
-                b'A'..=b'F' => Some(b - b'A' + 10),
-                _ => None,
-            };
-            out.push((hex(high)? << 4) | hex(low)?);
-            index += 3;
-        } else {
-            out.push(bytes[index]);
-            index += 1;
-        }
-    }
-    String::from_utf8(out).ok()
-}
-
-struct ParsedInvite {
+struct ParsedCode {
     transport: TransportMode,
-    server: Option<String>,
     code: String,
-    password: Option<String>,
 }
 
-fn parse_invite(text: &str) -> Option<ParsedInvite> {
-    if text.contains(INVITE_PREFIX) {
-        return parse_invite_link(text);
-    }
-    // Plain share codes (GLS1-... for Steam, XXXX-XXXX for the server
-    // transport) are pasted without any URL wrapper.
+/// Parse a plain LANS share code: `GLS1-...` is Steam, `XXXX-XXXX` is the
+/// custom-server transport. URL invite links are not supported.
+fn parse_join_code(text: &str) -> Option<ParsedCode> {
     let code = text.trim();
     if code.is_empty() || code.chars().any(char::is_whitespace) {
         return None;
@@ -153,58 +124,14 @@ fn parse_invite(text: &str) -> Option<ParsedInvite> {
     if !valid {
         return None;
     }
-    if code.starts_with("GLS1-") {
-        Some(ParsedInvite {
-            transport: TransportMode::Steam,
-            server: None,
-            code: code.to_owned(),
-            password: None,
-        })
+    let transport = if code.starts_with("GLS1-") {
+        TransportMode::Steam
     } else {
-        Some(ParsedInvite {
-            transport: TransportMode::Server,
-            server: None,
-            code: code.to_owned(),
-            password: None,
-        })
-    }
-}
-
-fn parse_invite_link(text: &str) -> Option<ParsedInvite> {
-    let (start, prefix_len) = text
-        .find(INVITE_PREFIX)
-        .map(|start| (start, INVITE_PREFIX.len()))?;
-    let rest = &text[start + prefix_len..];
-    let query = rest.split_whitespace().next()?;
-    let mut transport = None;
-    let mut server = None;
-    let mut code = None;
-    let mut password = None;
-    for pair in query.split('&') {
-        let (key, value) = pair.split_once('=')?;
-        match key {
-            "transport" => transport = Some(pct_decode(value)?),
-            "server" => server = Some(pct_decode(value)?.trim().to_owned()),
-            "code" => code = Some(pct_decode(value)?.trim().to_owned()),
-            "password" => password = Some(pct_decode(value)?),
-            _ => {}
-        }
-    }
-    let code = code.filter(|value| !value.is_empty())?;
-    if transport.as_deref() == Some("steam") {
-        return Some(ParsedInvite {
-            transport: TransportMode::Steam,
-            server: None,
-            code,
-            password: None,
-        });
-    }
-    let server = server.filter(|value| !value.is_empty())?;
-    Some(ParsedInvite {
-        transport: TransportMode::Server,
-        server: Some(server),
-        code,
-        password: password.filter(|value| !value.is_empty()),
+        TransportMode::Server
+    };
+    Some(ParsedCode {
+        transport,
+        code: code.to_owned(),
     })
 }
 
@@ -500,6 +427,22 @@ struct TooltipCandidate {
     anchor: egui::Rect,
 }
 
+#[derive(Clone)]
+struct SteamLobbyPopupSnapshot {
+    lobbies: Vec<SteamLobby>,
+    error: Option<String>,
+    loaded: bool,
+    online: bool,
+}
+
+#[derive(Clone)]
+struct SteamLobbySelection {
+    network_name: String,
+    host_name: String,
+    has_password: bool,
+    approval_required: bool,
+}
+
 struct ToastState {
     key: &'static str,
     created: Instant,
@@ -635,6 +578,22 @@ struct LansApp {
     notifications_enabled: bool,
     steam_online: bool,
     steam_check_last: Instant,
+    steam_lobby_watch: Option<(SteamLobbyWatcher, std_mpsc::Receiver<SteamLobbyUpdate>)>,
+    steam_lobbies: Vec<SteamLobby>,
+    steam_lobbies_error: Option<String>,
+    steam_lobbies_loaded: bool,
+    steam_lobbies_online: Option<bool>,
+    steam_lobbies_updated_at: Option<Instant>,
+    steam_lobby_logged_error: Option<String>,
+    steam_lobby_popup_open: bool,
+    steam_lobby_popup_last: Option<SteamLobbyPopupSnapshot>,
+    steam_lobby_seen: HashMap<String, Instant>,
+    steam_lobby_scroll: f32,
+    steam_lobby_focus: Option<usize>,
+    steam_lobby_selection: Option<SteamLobbySelection>,
+    steam_lobby_icon_rect: Option<egui::Rect>,
+    steam_lobby_popup_rect: Option<egui::Rect>,
+    steam_lobby_watch_was_open: bool,
     start_in_tray_setting: bool,
     close_action: CloseAction,
 
@@ -704,7 +663,6 @@ struct LansApp {
     net_check_last: Instant,
     last_command: Option<WorkerCommand>,
     last_mode: Option<Mode>,
-    pending_invite_last: Instant,
     journal: Vec<LogEntry>,
     journal_open: bool,
     journal_popover_rect: Option<egui::Rect>,
@@ -752,11 +710,7 @@ struct LansApp {
 }
 
 impl LansApp {
-    fn new(
-        cc: &eframe::CreationContext<'_>,
-        saved: AppSettings,
-        initial_invite: Option<ParsedInvite>,
-    ) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>, saved: AppSettings) -> Self {
         ui::configure_fonts(&cc.egui_ctx);
         let theme_setting = saved.theme;
         let resolved_theme = theme::resolve_theme(theme_setting);
@@ -800,6 +754,22 @@ impl LansApp {
             notifications_enabled: saved.notifications,
             steam_online: false,
             steam_check_last: Instant::now() - Duration::from_secs(2),
+            steam_lobby_watch: None,
+            steam_lobbies: Vec::new(),
+            steam_lobbies_error: None,
+            steam_lobbies_loaded: false,
+            steam_lobbies_online: None,
+            steam_lobbies_updated_at: None,
+            steam_lobby_logged_error: None,
+            steam_lobby_popup_open: false,
+            steam_lobby_popup_last: None,
+            steam_lobby_seen: HashMap::new(),
+            steam_lobby_scroll: 0.0,
+            steam_lobby_focus: None,
+            steam_lobby_selection: None,
+            steam_lobby_icon_rect: None,
+            steam_lobby_popup_rect: None,
+            steam_lobby_watch_was_open: false,
             start_in_tray_setting: saved.start_in_tray,
             close_action: saved.close_action,
             mode: Mode::Host,
@@ -869,7 +839,6 @@ impl LansApp {
             net_check_last: Instant::now(),
             last_command: None,
             last_mode,
-            pending_invite_last: Instant::now() - Duration::from_secs(1),
             journal: Vec::new(),
             journal_open: false,
             journal_popover_rect: None,
@@ -911,12 +880,7 @@ impl LansApp {
             tray_menu_stage: 0,
             tray_menu_force_close: false,
         };
-        let has_initial_invite = initial_invite.is_some();
-        if let Some(invite) = initial_invite {
-            app.apply_invite(invite);
-            app.log("log.pasted", LogLevel::Info, &[]);
-        }
-        if saved.start_in_tray && !has_initial_invite {
+        if saved.start_in_tray {
             if app.tray.is_some() {
                 app.log("log.tray", LogLevel::Info, &[]);
                 cc.egui_ctx
@@ -1012,6 +976,10 @@ impl LansApp {
         }
         if !matches!(screen, Screen::Settings | Screen::Server) {
             self.last_non_settings = screen;
+        }
+        if screen != Screen::Join {
+            self.steam_lobby_popup_open = false;
+            self.steam_lobby_selection = None;
         }
         self.context_menu = None;
         self.journal_open = false;
@@ -1146,6 +1114,25 @@ impl LansApp {
         let _ = writeln!(out, "autoconnect: {}", self.autoconnect_setting);
         let _ = writeln!(out, "ping_interval_secs: {}", self.ping_interval_secs);
         let _ = writeln!(out, "close_action: {}", self.close_action.as_str());
+        let _ = writeln!(out, "steam_discovery_loaded: {}", self.steam_lobbies_loaded);
+        let _ = writeln!(
+            out,
+            "steam_discovery_online: {:?}",
+            self.steam_lobbies_online
+        );
+        let _ = writeln!(out, "steam_discovery_lobbies: {}", self.steam_lobbies.len());
+        let _ = writeln!(
+            out,
+            "steam_discovery_error: {}",
+            self.steam_lobbies_error.is_some()
+        );
+        let _ = writeln!(
+            out,
+            "steam_discovery_age_secs: {}",
+            self.steam_lobbies_updated_at
+                .map(|at| at.elapsed().as_secs())
+                .unwrap_or(9999)
+        );
         let _ = writeln!(
             out,
             "host_token_present: {}",
@@ -1422,6 +1409,7 @@ impl LansApp {
     }
 
     fn launch_command(&mut self, mut command: WorkerCommand) {
+        self.stop_steam_lobby_watch();
         self.next_session_id = self.next_session_id.wrapping_add(1).max(1);
         set_command_session(&mut command, self.next_session_id);
         let mode = command_mode(&command);
@@ -2195,7 +2183,11 @@ impl LansApp {
                     || lower.contains("connection closed")
                     || lower.contains("connection lost")
                 {
-                    Some(("error.hostUnreachable", FieldId::Password))
+                    if self.steam_lobby_selection.is_some() {
+                        Some(("steamFriends.networkClosed", FieldId::Code))
+                    } else {
+                        Some(("error.hostUnreachable", FieldId::Password))
+                    }
                 } else {
                     None
                 };
@@ -3173,23 +3165,6 @@ impl LansApp {
         {
             ui.ctx().copy_text(code);
             self.log("log.codeCopied", LogLevel::Success, &[]);
-            self.copied_until = Some(Instant::now() + Duration::from_millis(1500));
-            ui.ctx().request_repaint_after(Duration::from_millis(50));
-        } else if copy_resp.secondary_clicked()
-            && let Some(text) = self.invite_text()
-        {
-            let password_included = !if snap.mode == Mode::Host {
-                self.host_password.trim()
-            } else {
-                self.join_password.trim()
-            }
-            .is_empty();
-            ui.ctx().copy_text(text);
-            if password_included {
-                self.log("log.inviteCopiedPassword", LogLevel::Warn, &[]);
-            } else {
-                self.log("log.inviteCopied", LogLevel::Success, &[]);
-            }
             self.copied_until = Some(Instant::now() + Duration::from_millis(1500));
             ui.ctx().request_repaint_after(Duration::from_millis(50));
         }
@@ -4489,7 +4464,99 @@ impl LansApp {
             self.transport_anim_start = Instant::now();
             self.form_error = None;
             self.invalid_field = None;
+            self.steam_lobby_popup_open = false;
+            self.steam_lobby_popup_last = None;
+            if new_transport != TransportMode::Steam {
+                self.steam_lobby_selection = None;
+            }
             self.persist_settings();
+        }
+
+        self.steam_lobby_icon_rect = None;
+        if mode == Mode::Join && self.transport == TransportMode::Steam && !disabled {
+            let enabled = self.steam_lobbies_icon_enabled();
+            let icon_rect = egui::Rect::from_center_size(
+                egui::pos2(input_right - 11.0, row_rect.center().y),
+                egui::vec2(22.0, 26.0),
+            );
+            self.steam_lobby_icon_rect = Some(icon_rect);
+            let resp = ui.interact(
+                icon_rect,
+                ui.scope_id().with("steam_lobbies_btn"),
+                if enabled {
+                    egui::Sense::click()
+                } else {
+                    egui::Sense::hover()
+                },
+            );
+            let hovered = resp.hovered();
+            let hover_t = if self.reduced_motion {
+                if hovered && enabled { 1.0 } else { 0.0 }
+            } else {
+                ctx.animate_bool_with_time(resp.id.with("hover"), hovered && enabled, 0.12)
+            };
+            let base_color = if enabled {
+                palette.muted
+            } else {
+                with_opacity(palette.dim, 0.4)
+            };
+            let color = if !enabled {
+                base_color
+            } else if self.steam_lobby_popup_open {
+                palette.accent
+            } else {
+                ui::mix(base_color, palette.accent, hover_t)
+            };
+            let glyph_rect =
+                egui::Rect::from_center_size(icon_rect.center(), egui::vec2(15.0, 15.0));
+            paint_icon(&painter, Icon::Friends, glyph_rect, color, 1.7);
+            if enabled && !self.steam_lobbies.is_empty() {
+                let count = self.steam_lobbies.len();
+                let label = if count > 99 {
+                    "99+".to_owned()
+                } else {
+                    count.to_string()
+                };
+                let badge_font = bold_font(8.0);
+                let text_w = text_width(&painter, &label, badge_font.clone());
+                let badge_w = (text_w + 7.0).max(14.0);
+                let badge_rect = egui::Rect::from_center_size(
+                    egui::pos2(icon_rect.right() - 3.0, icon_rect.top() + 3.0),
+                    egui::vec2(badge_w, 14.0),
+                );
+                painter.rect_filled(badge_rect, rounded(7.0), palette.accent);
+                painter.text(
+                    badge_rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    &label,
+                    badge_font,
+                    palette.window,
+                );
+            }
+            if enabled {
+                self.set_tooltip("steam_lobbies", self.t("steamFriends.tooltip"), icon_rect);
+                if resp.clicked() {
+                    self.steam_lobby_popup_open = !self.steam_lobby_popup_open;
+                    if self.steam_lobby_popup_open {
+                        self.steam_lobby_scroll = 0.0;
+                        self.steam_lobby_focus = None;
+                        let now = Instant::now();
+                        self.steam_lobby_seen.clear();
+                        for lobby in &self.steam_lobbies {
+                            self.steam_lobby_seen.insert(lobby.code.clone(), now);
+                        }
+                        if let Some((watcher, _)) = &self.steam_lobby_watch {
+                            watcher.set_fast(true);
+                            watcher.refresh();
+                        }
+                    } else if let Some((watcher, _)) = &self.steam_lobby_watch {
+                        watcher.set_fast(false);
+                    }
+                    ctx.request_repaint();
+                }
+            } else if hovered {
+                self.set_tooltip("steam_lobbies_off", self.t("steam.offline"), icon_rect);
+            }
         }
 
         // Tab-specific row (Network name / Invite code), visually row 3.
@@ -4646,6 +4713,9 @@ impl LansApp {
             if self.focus_field == Some(FieldId::Code) {
                 resp.request_focus();
                 self.focus_field = None;
+            }
+            if resp.changed() {
+                self.steam_lobby_selection = None;
             }
             if resp.changed() || resp.clicked() || resp.gained_focus() {
                 if self.invalid_field == Some(FieldId::Code) {
@@ -4958,6 +5028,20 @@ impl LansApp {
                 palette.amber,
             );
         }
+        if self.form_error.is_none()
+            && mode == Mode::Join
+            && self.transport == TransportMode::Steam
+            && let Some(selection) = &self.steam_lobby_selection
+        {
+            let text = self.steam_lobby_selection_text(selection);
+            painter.text(
+                egui::pos2(content.left() + 2.0, panel_bottom + 10.0),
+                egui::Align2::LEFT_TOP,
+                text,
+                font(10.5),
+                palette.muted,
+            );
+        }
         // Paste invite from the clipboard.
         if paste_clicked {
             self.paste_invite();
@@ -5004,90 +5088,35 @@ impl LansApp {
             ui.ctx().request_repaint_after(Duration::from_millis(16));
         }
         if submit_resp.clicked() {
-            self.submit_form();
+            if self.steam_lobby_popup_open
+                && mode == Mode::Join
+                && self.transport == TransportMode::Steam
+            {
+                self.steam_lobby_popup_open = false;
+            } else {
+                self.submit_form();
+            }
+        }
+        if mode == Mode::Join && self.transport == TransportMode::Steam {
+            self.render_steam_lobbies_popup(&ctx, content, panel_top, palette);
         }
     }
 
-    fn invite_text(&self) -> Option<String> {
-        let snap = self.network_snapshot();
-        let lobby = snap.lobby.as_ref()?;
-        let code = lobby.share_code.trim();
-        if code.is_empty() {
-            return None;
-        }
-        let password = if snap.mode == Mode::Host {
-            self.host_password.trim()
-        } else {
-            self.join_password.trim()
-        };
-        let server = self.server_url.trim();
-        if self.lang == Lang::En {
-            let mut text = format!("LANS: network \"{}\", code {code}", snap.title);
-            if snap.transport == TransportMode::Server && !server.is_empty() {
-                text.push_str(&format!(", server {server}"));
-            }
-            if !password.is_empty() {
-                text.push_str(&format!(", password {password}"));
-            }
-            Some(text)
-        } else {
-            let mut text = format!("LANS: сеть «{}», код {code}", snap.title);
-            if snap.transport == TransportMode::Server && !server.is_empty() {
-                text.push_str(&format!(", сервер {server}"));
-            }
-            if !password.is_empty() {
-                text.push_str(&format!(", пароль {password}"));
-            }
-            Some(text)
-        }
-    }
-
-    fn apply_invite(&mut self, invite: ParsedInvite) {
+    fn apply_join_code(&mut self, parsed: ParsedCode) {
         self.mode = Mode::Join;
-        self.transport = invite.transport;
-        self.set_transport_for_mode(Mode::Join, invite.transport);
-        if let Some(server) = invite.server {
-            self.server_url = server;
-        }
-        self.join_code = invite.code;
-        if let Some(password) = invite.password {
-            self.join_password = password;
-        } else if self.transport == TransportMode::Steam {
+        self.transport = parsed.transport;
+        self.set_transport_for_mode(Mode::Join, parsed.transport);
+        self.join_code = parsed.code;
+        if self.transport == TransportMode::Steam {
             self.join_password.clear();
         }
         self.form_error = None;
         self.invalid_field = None;
         self.focus_field = Some(FieldId::Code);
+        self.steam_lobby_selection = None;
+        self.steam_lobby_popup_open = false;
         self.navigate(Screen::Join);
         self.persist_settings();
-    }
-
-    fn poll_pending_invite(&mut self, ctx: &egui::Context) {
-        if self.pending_invite_last.elapsed() < Duration::from_millis(500) {
-            return;
-        }
-        self.pending_invite_last = Instant::now();
-        let Some(dir) =
-            settings::settings_path().and_then(|path| path.parent().map(|p| p.to_path_buf()))
-        else {
-            return;
-        };
-        let path = dir.join("pending-invite.txt");
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            return;
-        };
-        let _ = std::fs::remove_file(&path);
-        let Some(text) = settings::unseal_secret(text.trim()) else {
-            return;
-        };
-        if let Some(invite) = parse_invite(&text) {
-            self.apply_invite(invite);
-            self.log("log.pasted", LogLevel::Info, &[]);
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-            ctx.request_repaint();
-        }
     }
 
     fn paste_invite(&mut self) {
@@ -5112,13 +5141,485 @@ impl LansApp {
                 return;
             }
         };
-        match parse_invite(&text) {
-            Some(invite) => {
-                self.apply_invite(invite);
+        match parse_join_code(&text) {
+            Some(parsed) => {
+                self.apply_join_code(parsed);
                 self.log("log.pasted", LogLevel::Info, &[]);
             }
             None => {
                 self.log("log.pasteFailed", LogLevel::Warn, &[]);
+            }
+        }
+    }
+
+    fn stop_steam_lobby_watch(&mut self) {
+        self.steam_lobby_watch = None;
+        self.steam_lobby_watch_was_open = false;
+        self.steam_lobby_popup_open = false;
+        self.steam_lobby_popup_last = None;
+        self.steam_lobby_icon_rect = None;
+        self.steam_lobby_popup_rect = None;
+        self.steam_lobbies_online = None;
+    }
+
+    fn steam_lobbies_icon_enabled(&self) -> bool {
+        self.steam_online && self.steam_lobbies_online != Some(false)
+    }
+
+    fn poll_steam_lobbies(&mut self, ctx: &egui::Context) {
+        let mut updates = Vec::new();
+        if let Some((_, rx)) = &self.steam_lobby_watch {
+            while let Ok(update) = rx.try_recv() {
+                updates.push(update);
+            }
+        }
+        for update in updates {
+            self.steam_lobbies = update.lobbies;
+            let now = Instant::now();
+            let live_codes: std::collections::HashSet<String> = self
+                .steam_lobbies
+                .iter()
+                .map(|lobby| lobby.code.clone())
+                .collect();
+            self.steam_lobby_seen
+                .retain(|code, _| live_codes.contains(code));
+            for code in live_codes {
+                self.steam_lobby_seen.entry(code).or_insert(now);
+            }
+            self.steam_lobbies_online = Some(update.steam_online);
+            self.steam_lobbies_loaded = update.loaded;
+            self.steam_lobbies_updated_at = Some(Instant::now());
+            self.steam_lobbies_error = update.error;
+            if let Some(err) = &self.steam_lobbies_error {
+                if self.steam_lobby_logged_error.as_deref() != Some(err.as_str()) {
+                    self.steam_lobby_logged_error = Some(err.clone());
+                    self.log(
+                        "log.steamFriendsFailed",
+                        LogLevel::Warn,
+                        &[("err", err.clone())],
+                    );
+                }
+            } else {
+                self.steam_lobby_logged_error = None;
+            }
+            if !update.steam_online && self.steam_lobby_popup_open {
+                self.steam_lobby_popup_open = false;
+            }
+            if self
+                .steam_lobby_focus
+                .is_some_and(|i| i >= self.steam_lobbies.len())
+            {
+                self.steam_lobby_focus = self.steam_lobbies.len().checked_sub(1);
+            }
+            ctx.request_repaint();
+        }
+    }
+
+    fn sync_steam_lobby_watch(&mut self, ctx: &egui::Context) {
+        let active_here = matches!(self.screen, Screen::Join)
+            && self.mode == Mode::Join
+            && self.transport == TransportMode::Steam
+            && self.active.is_none()
+            && self.pending_command.is_none()
+            && self.form_loading.is_none()
+            && self.steam_online;
+        if !active_here {
+            if self.steam_lobby_watch.is_some() {
+                self.stop_steam_lobby_watch();
+            }
+            self.steam_lobby_popup_open = false;
+            return;
+        }
+        let fast = self.steam_lobby_popup_open;
+        if self.steam_lobby_watch.is_none() {
+            let (tx, rx) = std_mpsc::channel();
+            match SteamLobbyWatcher::start(tx) {
+                Ok(watcher) => {
+                    watcher.set_fast(fast);
+                    watcher.refresh();
+                    self.steam_lobby_watch = Some((watcher, rx));
+                    self.steam_lobby_logged_error = None;
+                }
+                Err(err) => {
+                    self.steam_lobbies_error = Some(err);
+                    self.steam_lobbies_loaded = true;
+                    self.steam_lobbies_online = Some(false);
+                }
+            }
+        } else if let Some((watcher, _)) = &self.steam_lobby_watch {
+            watcher.set_fast(fast);
+            if fast && !self.steam_lobby_watch_was_open {
+                watcher.refresh();
+            }
+        }
+        self.steam_lobby_watch_was_open = fast;
+        ctx.request_repaint_after(Duration::from_millis(120));
+    }
+
+    fn select_steam_lobby(&mut self, lobby: SteamLobby) {
+        if self.form_loading.is_some() || self.active.is_some() || self.pending_command.is_some() {
+            return;
+        }
+        self.mode = Mode::Join;
+        self.transport = TransportMode::Steam;
+        self.set_transport_for_mode(Mode::Join, TransportMode::Steam);
+        self.join_code = lobby.code;
+        self.join_password.clear();
+        self.form_error = None;
+        self.invalid_field = None;
+        self.steam_lobby_popup_open = false;
+        self.steam_lobby_selection = Some(SteamLobbySelection {
+            network_name: lobby.network_name,
+            host_name: lobby.host_name,
+            has_password: lobby.has_password,
+            approval_required: lobby.approval_required,
+        });
+        self.persist_settings();
+        if lobby.has_password {
+            self.focus_field = Some(FieldId::Password);
+        } else {
+            self.focus_field = None;
+            self.submit_form();
+        }
+    }
+
+    fn steam_lobby_selection_text(&self, selection: &SteamLobbySelection) -> String {
+        let mut parts = vec![
+            selection.network_name.clone(),
+            self.tf(
+                "steamFriends.host",
+                &[("name", selection.host_name.as_str())],
+            ),
+        ];
+        let mut flags = Vec::new();
+        if selection.has_password {
+            flags.push(self.t("steamFriends.password"));
+        }
+        if selection.approval_required {
+            flags.push(self.t("steamFriends.approval"));
+        }
+        if !flags.is_empty() {
+            parts.push(flags.join(&format!(" {} ", self.t("steamFriends.and"))));
+        }
+        parts.join(" · ")
+    }
+
+    fn render_steam_lobbies_popup(
+        &mut self,
+        ctx: &egui::Context,
+        content: egui::Rect,
+        panel_top: f32,
+        palette: &Palette,
+    ) {
+        let open = self.steam_lobby_popup_open && self.steam_lobbies_icon_enabled();
+        if !open && self.steam_lobby_popup_open {
+            self.steam_lobby_popup_open = false;
+        }
+        let anim = if self.reduced_motion {
+            if open { 1.0 } else { 0.0 }
+        } else {
+            ctx.animate_bool_with_time(egui::Id::unique("lans_steam_lobbies_anim"), open, 0.14)
+        };
+        if !open && anim <= 0.001 {
+            self.steam_lobby_popup_last = None;
+            self.steam_lobby_popup_rect = None;
+            return;
+        }
+        if (open && anim < 1.0) || (!open && anim > 0.0) {
+            ctx.request_repaint_after(Duration::from_millis(16));
+        }
+        let online = self.steam_lobbies_icon_enabled();
+        let snapshot = if open {
+            let snap = SteamLobbyPopupSnapshot {
+                lobbies: self.steam_lobbies.clone(),
+                error: self.steam_lobbies_error.clone(),
+                loaded: self.steam_lobbies_loaded,
+                online,
+            };
+            self.steam_lobby_popup_last = Some(snap.clone());
+            snap
+        } else {
+            self.steam_lobby_popup_last
+                .clone()
+                .unwrap_or(SteamLobbyPopupSnapshot {
+                    lobbies: Vec::new(),
+                    error: None,
+                    loaded: true,
+                    online: false,
+                })
+        };
+
+        let popup_left = content.left() + FORM_PAD_X + FORM_LABEL_W + FORM_LABEL_GAP;
+        let popup_width = content.right() - popup_left - FORM_PAD_X;
+        let rows = snapshot.lobbies.len();
+        let max_rows = 4usize;
+        let visible_rows = rows.min(max_rows);
+        let body_height = if rows > 0 {
+            visible_rows as f32 * 45.0
+        } else {
+            76.0
+        };
+        let popup_height = body_height + 2.0;
+        let top = panel_top + FORM_ROW_H;
+        let ease = 1.0 - (1.0 - anim).powi(3);
+        let pos = egui::pos2(popup_left, top - 3.0 * (1.0 - ease));
+        let popup_rect = egui::Rect::from_min_size(pos, egui::vec2(popup_width, popup_height));
+        self.steam_lobby_popup_rect = Some(popup_rect);
+
+        let max_scroll = rows.saturating_sub(max_rows) as f32 * 45.0;
+        if open
+            && rows > max_rows
+            && let Some(pointer) = ctx.pointer_hover_pos()
+            && popup_rect.contains(pointer)
+        {
+            let delta = ctx.input(|i| i.smooth_scroll_delta.y);
+            if delta != 0.0 {
+                self.steam_lobby_scroll = (self.steam_lobby_scroll - delta).clamp(0.0, max_scroll);
+                ctx.request_repaint();
+            }
+        }
+        self.steam_lobby_scroll = self.steam_lobby_scroll.clamp(0.0, max_scroll);
+        let scroll = self.steam_lobby_scroll;
+        let mut clicked_index: Option<usize> = None;
+        let focus_index = self.steam_lobby_focus;
+        let content_rect = popup_rect.shrink(1.0);
+
+        let area = egui::Area::new(egui::Id::unique("lans_steam_lobbies_popup"))
+            .fixed_pos(pos)
+            .order(egui::Order::Foreground)
+            .interactable(true);
+        area.show(ctx, |ui| {
+            let (rect, _) =
+                ui.allocate_exact_size(egui::vec2(popup_width, popup_height), egui::Sense::hover());
+            let prev_opacity = ui.opacity();
+            ui.multiply_opacity(ease.max(0.01));
+            let painter = ui.painter().clone();
+            ui::paint_shadow(
+                &painter,
+                rect,
+                8.0,
+                with_opacity(palette.shadow, ease * 0.7),
+                16,
+                4,
+            );
+            painter.rect_filled(rect, rounded(8.0), palette.popover);
+            painter.rect_stroke(
+                rect,
+                rounded(8.0),
+                egui::Stroke::new(1.0, palette.popover_border),
+                egui::StrokeKind::Inside,
+            );
+            let clip = painter.with_clip_rect(content_rect);
+            if snapshot.lobbies.is_empty() {
+                let (title, hint, color) = if !snapshot.online {
+                    (
+                        self.t("steamFriends.steamOffline"),
+                        Some(self.t("steamFriends.offlineHint")),
+                        palette.amber,
+                    )
+                } else if snapshot.error.is_some() {
+                    (self.t("steamFriends.loadFailed"), None, palette.amber)
+                } else if !snapshot.loaded {
+                    (self.t("steamFriends.loading"), None, palette.muted)
+                } else {
+                    (
+                        self.t("steamFriends.emptyTitle"),
+                        Some(self.t("steamFriends.emptyHint")),
+                        palette.soft,
+                    )
+                };
+                let text_x = content_rect.left() + 12.0;
+                let center_y = content_rect.center().y;
+                if let Some(hint) = hint {
+                    clip.text(
+                        egui::pos2(text_x, center_y - 8.0),
+                        egui::Align2::LEFT_CENTER,
+                        title,
+                        bold_font(11.5),
+                        color,
+                    );
+                    clip.text(
+                        egui::pos2(text_x, center_y + 8.5),
+                        egui::Align2::LEFT_CENTER,
+                        hint,
+                        font(9.5),
+                        palette.dim,
+                    );
+                } else {
+                    clip.text(
+                        egui::pos2(text_x, center_y),
+                        egui::Align2::LEFT_CENTER,
+                        title,
+                        bold_font(11.5),
+                        color,
+                    );
+                }
+            } else {
+                let password_label = self.t("steamFriends.password");
+                let approval_label = self.t("steamFriends.approval");
+                for (index, lobby) in snapshot.lobbies.iter().enumerate() {
+                    let appear = if self.reduced_motion {
+                        1.0
+                    } else {
+                        let elapsed = self
+                            .steam_lobby_seen
+                            .get(&lobby.code)
+                            .map(|seen| seen.elapsed().as_secs_f32())
+                            .unwrap_or(10.0);
+                        let alpha = cascade_alpha(elapsed, index);
+                        if alpha < 1.0 {
+                            ctx.request_repaint_after(Duration::from_millis(16));
+                        }
+                        alpha
+                    };
+                    if appear <= 0.001 {
+                        continue;
+                    }
+                    let row_top =
+                        content_rect.top() + index as f32 * 45.0 - scroll + (1.0 - appear) * 2.0;
+                    if row_top + 45.0 <= content_rect.top() || row_top >= content_rect.bottom() {
+                        continue;
+                    }
+                    let row_rect = egui::Rect::from_min_size(
+                        egui::pos2(content_rect.left(), row_top),
+                        egui::vec2(content_rect.width(), 45.0),
+                    );
+                    let mut row_clip = clip.with_clip_rect(content_rect.intersect(row_rect));
+                    row_clip.multiply_opacity(appear.max(0.01));
+                    let hovered = open
+                        && ctx
+                            .pointer_hover_pos()
+                            .is_some_and(|pointer| row_rect.contains(pointer));
+                    if hovered {
+                        row_clip.rect_filled(row_rect, 0.0, with_opacity(palette.accent, 0.06));
+                    }
+                    if open && focus_index == Some(index) {
+                        row_clip.rect_filled(row_rect, 0.0, with_opacity(palette.accent, 0.08));
+                    }
+                    let left = row_rect.left() + 12.0;
+                    let max_name_w = row_rect.width() - 24.0;
+                    let name =
+                        ellipsize_text(&row_clip, &lobby.network_name, bold_font(12.5), max_name_w);
+                    row_clip.text(
+                        egui::pos2(left, row_rect.center().y - 7.5),
+                        egui::Align2::LEFT_CENTER,
+                        &name,
+                        bold_font(12.5),
+                        palette.text,
+                    );
+                    let sub_y = row_rect.center().y + 8.0;
+                    let max_x = row_rect.right() - 12.0;
+                    let sub_font = font(9.5);
+                    let mut x = left;
+                    let host_text =
+                        self.tf("steamFriends.host", &[("name", lobby.host_name.as_str())]);
+                    let host_text = ellipsize_text(
+                        &row_clip,
+                        &host_text,
+                        sub_font.clone(),
+                        (max_x - x).max(0.0),
+                    );
+                    row_clip.text(
+                        egui::pos2(x, sub_y),
+                        egui::Align2::LEFT_CENTER,
+                        &host_text,
+                        sub_font.clone(),
+                        palette.muted,
+                    );
+                    x += text_width(&row_clip, &host_text, sub_font.clone());
+                    if lobby.has_password {
+                        paint_lobby_flag(
+                            &row_clip,
+                            &mut x,
+                            max_x,
+                            sub_y,
+                            Icon::Lock,
+                            password_label,
+                            palette.amber,
+                            palette,
+                        );
+                    }
+                    if lobby.approval_required {
+                        paint_lobby_flag(
+                            &row_clip,
+                            &mut x,
+                            max_x,
+                            sub_y,
+                            Icon::Approval,
+                            approval_label,
+                            palette.accent,
+                            palette,
+                        );
+                    }
+                    if open {
+                        let resp = ui.interact(
+                            row_rect,
+                            ui.scope_id().with(("steam_lobby_row", index)),
+                            egui::Sense::click(),
+                        );
+                        if resp.clicked() {
+                            clicked_index = Some(index);
+                        }
+                    }
+                    if index + 1 < rows {
+                        row_clip.line_segment(
+                            [
+                                egui::pos2(content_rect.left(), row_rect.bottom() - 1.0),
+                                egui::pos2(content_rect.right(), row_rect.bottom() - 1.0),
+                            ],
+                            egui::Stroke::new(1.0, palette.border_soft),
+                        );
+                    }
+                }
+            }
+            ui.set_opacity(prev_opacity);
+        });
+
+        if open {
+            if let Some(index) = clicked_index {
+                if let Some(lobby) = snapshot.lobbies.get(index).cloned() {
+                    self.select_steam_lobby(lobby);
+                }
+            } else {
+                let up = ctx.input(|i| i.key_pressed(egui::Key::ArrowUp));
+                let down = ctx.input(|i| i.key_pressed(egui::Key::ArrowDown));
+                let enter = ctx.input(|i| i.key_pressed(egui::Key::Enter));
+                let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+                if !snapshot.lobbies.is_empty() {
+                    if down {
+                        self.steam_lobby_focus = Some(match self.steam_lobby_focus {
+                            None => 0,
+                            Some(index) => (index + 1).min(snapshot.lobbies.len() - 1),
+                        });
+                        ctx.request_repaint();
+                    }
+                    if up {
+                        self.steam_lobby_focus = Some(match self.steam_lobby_focus {
+                            None => snapshot.lobbies.len() - 1,
+                            Some(index) => index.saturating_sub(1),
+                        });
+                        ctx.request_repaint();
+                    }
+                    if enter
+                        && let Some(index) = self.steam_lobby_focus
+                        && let Some(lobby) = snapshot.lobbies.get(index).cloned()
+                    {
+                        self.select_steam_lobby(lobby);
+                    }
+                }
+                if escape {
+                    self.steam_lobby_popup_open = false;
+                } else if ctx.input(|i| i.pointer.any_click())
+                    && let Some(pointer) = ctx.pointer_interact_pos()
+                {
+                    let inside_popup = popup_rect.contains(pointer);
+                    let inside_icon = self
+                        .steam_lobby_icon_rect
+                        .is_some_and(|rect| rect.contains(pointer));
+                    if !inside_popup && !inside_icon {
+                        self.steam_lobby_popup_open = false;
+                    }
+                }
             }
         }
     }
@@ -6831,10 +7332,17 @@ impl LansApp {
         if update_clicked {
             match self.updater.status.clone() {
                 UpdateStatus::Available(_) => self.open_update_dialog(),
-                UpdateStatus::Ready(path) => match update::launch_installer(&path) {
-                    Ok(()) => self.quit_immediately(),
-                    Err(err) => self.updater.status = UpdateStatus::Error(err),
-                },
+                UpdateStatus::Ready(path) => {
+                    let sha = self
+                        .updater
+                        .manifest
+                        .as_ref()
+                        .map(|manifest| manifest.installer_sha256.clone());
+                    match update::launch_installer(&path, sha.as_deref()) {
+                        Ok(()) => self.quit_immediately(),
+                        Err(err) => self.updater.status = UpdateStatus::Error(err),
+                    }
+                }
                 _ => self.updater.start_check(),
             }
         }
@@ -7047,10 +7555,17 @@ impl LansApp {
         if primary_clicked {
             match self.updater.status.clone() {
                 UpdateStatus::Available(manifest) => self.updater.start_download(manifest),
-                UpdateStatus::Ready(path) => match update::launch_installer(&path) {
-                    Ok(()) => self.quit_immediately(),
-                    Err(err) => self.updater.status = UpdateStatus::Error(err),
-                },
+                UpdateStatus::Ready(path) => {
+                    let sha = self
+                        .updater
+                        .manifest
+                        .as_ref()
+                        .map(|manifest| manifest.installer_sha256.clone());
+                    match update::launch_installer(&path, sha.as_deref()) {
+                        Ok(()) => self.quit_immediately(),
+                        Err(err) => self.updater.status = UpdateStatus::Error(err),
+                    }
+                }
                 UpdateStatus::Error(_) => self.updater.start_check(),
                 _ => {}
             }
@@ -7846,62 +8361,6 @@ fn content_rect(window_rect: egui::Rect) -> egui::Rect {
     )
 }
 
-#[cfg(windows)]
-fn register_invite_protocol() {
-    use windows_sys::Win32::System::Registry::{
-        HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_SZ, RegCloseKey, RegCreateKeyExW, RegSetValueExW,
-    };
-    let Ok(exe) = std::env::current_exe() else {
-        return;
-    };
-    let command = format!("\"{}\" \"%1\"", exe.display());
-    let wide =
-        |value: &str| -> Vec<u16> { value.encode_utf16().chain(std::iter::once(0)).collect() };
-    let set_value = |subkey: &str, name: Option<&str>, value: &str| {
-        let subkey_w = wide(subkey);
-        let mut key: HKEY = std::ptr::null_mut();
-        let mut disposition = 0u32;
-        let opened = unsafe {
-            RegCreateKeyExW(
-                HKEY_CURRENT_USER,
-                subkey_w.as_ptr(),
-                0,
-                std::ptr::null(),
-                0,
-                KEY_WRITE,
-                std::ptr::null(),
-                &mut key,
-                &mut disposition,
-            )
-        };
-        if opened != 0 || key.is_null() {
-            return;
-        }
-        let name_w = name.map(wide);
-        let data_w = wide(value);
-        unsafe {
-            RegSetValueExW(
-                key,
-                name_w
-                    .as_ref()
-                    .map_or(std::ptr::null(), |value| value.as_ptr()),
-                0,
-                REG_SZ,
-                data_w.as_ptr() as *const u8,
-                (data_w.len() * std::mem::size_of::<u16>()) as u32,
-            );
-            RegCloseKey(key);
-        }
-    };
-    let base = "Software\\Classes\\lans";
-    set_value(base, None, "URL:LANS invite");
-    set_value(base, Some("URL Protocol"), "");
-    set_value(&format!("{base}\\shell\\open\\command"), None, &command);
-}
-
-#[cfg(not(windows))]
-fn register_invite_protocol() {}
-
 fn window_bounds_from_content(content: egui::Rect) -> egui::Rect {
     egui::Rect::from_min_max(
         egui::pos2(
@@ -7974,6 +8433,72 @@ fn paint_flat_text_button(
         color,
     );
     (enabled && resp.clicked(), width)
+}
+
+fn ellipsize_text(
+    painter: &egui::Painter,
+    text: &str,
+    font_id: egui::FontId,
+    max_width: f32,
+) -> String {
+    if max_width <= 0.0 {
+        return String::new();
+    }
+    if text_width(painter, text, font_id.clone()) <= max_width {
+        return text.to_owned();
+    }
+    let ellipsis = "…";
+    let ellipsis_w = text_width(painter, ellipsis, font_id.clone());
+    let mut out = String::new();
+    for ch in text.chars() {
+        let mut candidate = out.clone();
+        candidate.push(ch);
+        if text_width(painter, &candidate, font_id.clone()) + ellipsis_w > max_width {
+            break;
+        }
+        out.push(ch);
+    }
+    out.push_str(ellipsis);
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_lobby_flag(
+    painter: &egui::Painter,
+    x: &mut f32,
+    max_x: f32,
+    y: f32,
+    icon: Icon,
+    label: &str,
+    color: egui::Color32,
+    palette: &Palette,
+) {
+    if *x + 18.0 >= max_x {
+        return;
+    }
+    let sep_font = font(9.5);
+    *x += 4.0;
+    painter.text(
+        egui::pos2(*x, y),
+        egui::Align2::LEFT_CENTER,
+        "·",
+        sep_font.clone(),
+        palette.dim,
+    );
+    *x += text_width(painter, "·", sep_font) + 4.0;
+    let icon_rect = egui::Rect::from_center_size(egui::pos2(*x + 4.5, y), egui::vec2(9.0, 9.0));
+    paint_icon(painter, icon, icon_rect, color, 1.7);
+    *x += 13.0;
+    let remaining = (max_x - *x).max(0.0);
+    let text = ellipsize_text(painter, label, font(9.5), remaining);
+    painter.text(
+        egui::pos2(*x, y),
+        egui::Align2::LEFT_CENTER,
+        &text,
+        font(9.5),
+        color,
+    );
+    *x += text_width(painter, &text, font(9.5));
 }
 
 /// Shared staggered entrance curve for rows on Settings / Create / Connect /
@@ -8091,28 +8616,13 @@ fn main() -> eframe::Result {
         }
         return Ok(());
     }
-    let invite_arg = args
-        .iter()
-        .skip(1)
-        .find(|arg| arg.starts_with(INVITE_PREFIX))
-        .cloned();
-    let initial_invite = invite_arg.as_deref().and_then(parse_invite);
-    register_invite_protocol();
     #[cfg(windows)]
     if !acquire_single_instance() {
-        if let Some(invite) = invite_arg
-            && let Some(dir) = settings::settings_path()
-                .and_then(|path| path.parent().map(|parent| parent.to_path_buf()))
-        {
-            let _ = std::fs::create_dir_all(&dir);
-            let sealed = settings::seal_secret(&invite);
-            let _ = std::fs::write(dir.join("pending-invite.txt"), sealed);
-        }
         return Ok(());
     }
 
     let boot_settings = settings::load_settings();
-    let start_hidden = boot_settings.start_in_tray && initial_invite.is_none();
+    let start_hidden = boot_settings.start_in_tray;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([WINDOW_W, WINDOW_H])
@@ -8137,7 +8647,7 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "LANS",
         options,
-        Box::new(move |cc| Ok(Box::new(LansApp::new(cc, boot_settings, initial_invite)))),
+        Box::new(move |cc| Ok(Box::new(LansApp::new(cc, boot_settings)))),
     )
 }
 
@@ -8393,7 +8903,6 @@ impl eframe::App for LansApp {
         let palette = Palette::for_theme(self.resolved_theme);
 
         self.process_tray_events(&ctx);
-        self.poll_pending_invite(&ctx);
         if self.updater.poll() {
             match self.updater.status.clone() {
                 UpdateStatus::Available(manifest) => {
@@ -8415,6 +8924,8 @@ impl eframe::App for LansApp {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
         self.poll_worker(&ctx);
+        self.poll_steam_lobbies(&ctx);
+        self.sync_steam_lobby_watch(&ctx);
         self.poll_ping(&ctx);
 
         let close_requested = ctx.input(|input| input.viewport().close_requested());
@@ -8468,6 +8979,7 @@ impl eframe::App for LansApp {
 
 impl Drop for LansApp {
     fn drop(&mut self) {
+        self.stop_steam_lobby_watch();
         if let Some(active) = self.active.as_mut() {
             active.request_stop();
         }
@@ -8485,47 +8997,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_plain_codes_and_legacy_links() {
+    fn parses_plain_codes() {
         let steam_code = "GLS1-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-1111-2222-3333-4444-5555-6666";
-        let parsed = parse_invite(steam_code).expect("parse plain steam code");
+        let parsed = parse_join_code(steam_code).expect("parse plain steam code");
         assert_eq!(parsed.transport, TransportMode::Steam);
-        assert_eq!(parsed.server, None);
         assert_eq!(parsed.code, steam_code);
-        assert_eq!(parsed.password, None);
 
-        let parsed = parse_invite("  K7M2-9QXA  ").expect("parse plain server code");
+        let parsed = parse_join_code("  K7M2-9QXA  ").expect("parse plain server code");
         assert_eq!(parsed.transport, TransportMode::Server);
-        assert_eq!(parsed.server, None);
         assert_eq!(parsed.code, "K7M2-9QXA");
-        assert_eq!(parsed.password, None);
-
-        let legacy_server = "lans://join?server=https%3A%2F%2Fvpn.example.com%3A8443%2F&code=ABCD-EFGH&password=p%40ss%20word%26%3D%3F";
-        let parsed = parse_invite(&format!("Привет! {legacy_server}\nдоп. текст"))
-            .expect("parse legacy server link");
-        assert_eq!(parsed.transport, TransportMode::Server);
-        assert_eq!(
-            parsed.server.as_deref(),
-            Some("https://vpn.example.com:8443/")
-        );
-        assert_eq!(parsed.code, "ABCD-EFGH");
-        assert_eq!(parsed.password.as_deref(), Some("p@ss word&=?"));
-
-        let legacy_steam = "lans://join?transport=steam&code=GLS1-AAAA-BBBB";
-        let parsed = parse_invite(legacy_steam).expect("parse legacy steam link");
-        assert_eq!(parsed.transport, TransportMode::Steam);
-        assert_eq!(parsed.server, None);
-        assert_eq!(parsed.code, "GLS1-AAAA-BBBB");
-        assert_eq!(parsed.password, None);
     }
 
     #[test]
-    fn parse_invite_rejects_non_invites() {
-        assert!(parse_invite("https://example.com").is_none());
-        assert!(parse_invite("просто текст").is_none());
-        assert!(parse_invite("other://join?server=https%3A%2F%2Fx").is_none());
-        assert!(parse_invite("other://join?code=ABCD").is_none());
-        assert!(parse_invite("other://join?transport=steam&code=").is_none());
-        assert!(parse_invite("other://join?server=%ZZ&code=ABCD").is_none());
+    fn parse_join_code_rejects_non_codes() {
+        assert!(parse_join_code("https://example.com").is_none());
+        assert!(parse_join_code("просто текст").is_none());
+        assert!(parse_join_code("lans://join?server=https%3A%2F%2Fx&code=ABCD").is_none());
+        assert!(parse_join_code("ABCD").is_none());
+        assert!(parse_join_code("").is_none());
     }
 
     #[test]
@@ -8703,6 +9192,22 @@ Reply from 10.42.0.3: bytes=32 time=8ms TTL=128\r\n";
             notifications_enabled: true,
             steam_online: false,
             steam_check_last: Instant::now(),
+            steam_lobby_watch: None,
+            steam_lobbies: Vec::new(),
+            steam_lobbies_error: None,
+            steam_lobbies_loaded: false,
+            steam_lobbies_online: None,
+            steam_lobbies_updated_at: None,
+            steam_lobby_logged_error: None,
+            steam_lobby_popup_open: false,
+            steam_lobby_popup_last: None,
+            steam_lobby_seen: HashMap::new(),
+            steam_lobby_scroll: 0.0,
+            steam_lobby_focus: None,
+            steam_lobby_selection: None,
+            steam_lobby_icon_rect: None,
+            steam_lobby_popup_rect: None,
+            steam_lobby_watch_was_open: false,
             start_in_tray_setting: false,
             close_action: CloseAction::Tray,
             mode: Mode::Host,
@@ -8764,7 +9269,6 @@ Reply from 10.42.0.3: bytes=32 time=8ms TTL=128\r\n";
             net_check_last: Instant::now(),
             last_command: None,
             last_mode: None,
-            pending_invite_last: Instant::now(),
             journal: Vec::new(),
             journal_open: false,
             journal_popover_rect: None,
@@ -9194,5 +9698,66 @@ Reply from 10.42.0.3: bytes=32 time=8ms TTL=128\r\n";
             assert!(!ip.is_loopback());
             assert!(!ip.is_unspecified());
         }
+    }
+
+    fn test_lobby(name: &str, has_password: bool) -> SteamLobby {
+        SteamLobby {
+            code: "GLS1-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-1111-2222-3333-4444-5555-6666".to_owned(),
+            network_name: name.to_owned(),
+            host_name: "Host".to_owned(),
+            has_password,
+            approval_required: true,
+        }
+    }
+
+    #[test]
+    fn selecting_password_lobby_focuses_password_and_keeps_selection() {
+        let mut app = test_app();
+        app.screen = Screen::Join;
+        app.mode = Mode::Join;
+        app.transport = TransportMode::Steam;
+        app.steam_lobby_popup_open = true;
+        app.select_steam_lobby(test_lobby("Locked LAN", true));
+        assert_eq!(app.join_code, test_lobby("x", false).code);
+        assert_eq!(app.focus_field, Some(FieldId::Password));
+        assert!(!app.steam_lobby_popup_open);
+        assert!(app.form_loading.is_none());
+        let selected = app.steam_lobby_selection.as_ref().unwrap();
+        assert_eq!(selected.network_name, "Locked LAN");
+        let text = app.steam_lobby_selection_text(selected);
+        assert!(text.contains("Locked LAN"));
+        assert!(text.contains("Host"));
+        assert!(text.contains("пароль и подтверждение"));
+    }
+
+    #[test]
+    fn selecting_open_lobby_starts_steam_join_immediately() {
+        let mut app = test_app();
+        app.screen = Screen::Join;
+        app.mode = Mode::Join;
+        app.transport = TransportMode::Steam;
+        app.name = "Tyaa".to_owned();
+        app.select_steam_lobby(test_lobby("Open LAN", false));
+        assert!(app.form_loading.is_some());
+        match &app.last_command {
+            Some(WorkerCommand::SteamJoin { code, password, .. }) => {
+                assert!(code.starts_with("GLS1-"));
+                assert_eq!(password, &None);
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+        assert!(app.steam_lobby_selection.is_some());
+    }
+
+    #[test]
+    fn steam_lobbies_icon_respects_online_and_offline_state() {
+        let mut app = test_app();
+        assert!(!app.steam_lobbies_icon_enabled());
+        app.steam_online = true;
+        assert!(app.steam_lobbies_icon_enabled());
+        app.steam_lobbies_online = Some(false);
+        assert!(!app.steam_lobbies_icon_enabled());
+        app.steam_lobbies_online = Some(true);
+        assert!(app.steam_lobbies_icon_enabled());
     }
 }

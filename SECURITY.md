@@ -33,8 +33,13 @@ Security fixes are applied to the latest published release on `main`.
 - Session tokens and relay tokens are stored hashed on the server; the client
   never sends the raw session token to the UDP relay.
 - Settings secrets (`host_token`, share codes) and the Auto-connect password
-  (`saved_password`) are encrypted at rest with Windows DPAPI; pending invite
-  links are also DPAPI-protected. Plaintext passwords are never written.
+  (`saved_password`) are encrypted at rest with Windows DPAPI. Plaintext
+  passwords are never written.
+- While a Steam network is running, the host advertises a `FriendsOnly` Steam
+  lobby whose metadata contains the network token, network name and
+  password/approval flags. Only Steam friends can see it; the token is not a
+  password and joining still requires the network password and/or host
+  approval when enabled. Lobby metadata never contains the password itself.
 - Each installation has a persistent X25519-based Node ID (stored in
   `identity.key`); the UI shows a short fingerprint for out-of-band checks.
   First-seen peers are remembered in `known_peers.json`; a new Node ID/name is

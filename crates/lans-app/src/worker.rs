@@ -277,7 +277,11 @@ pub async fn run_worker(addr: String, token: String) -> Result<(), String> {
         .map_err(|err| format!("auth flush: {err}"))?;
 
     let mut reader = TokioBufReader::new(read_half);
-    let (out_tx, mut out_rx) = tokio_mpsc::unbounded_channel::<WorkerEvent>();
+    let (out_tx, mut out_rx) = tokio_mpsc::channel::<WorkerEvent>(512);
+    fn queue_event(tx: &tokio_mpsc::Sender<WorkerEvent>, event: WorkerEvent) {
+        // Keep the bounded queue from growing without limit if the GUI stalls.
+        let _ = tx.try_send(event);
+    }
     tokio::spawn(async move {
         while let Some(event) = out_rx.recv().await {
             let Ok(mut line) = serde_json::to_string(&event) else {
@@ -320,9 +324,12 @@ pub async fn run_worker(addr: String, token: String) -> Result<(), String> {
         let command: WorkerCommand = match serde_json::from_str(trimmed) {
             Ok(command) => command,
             Err(err) => {
-                let _ = out_tx.send(WorkerEvent::Warning {
-                    message: format!("служебный процесс: некорректная команда: {err}"),
-                });
+                queue_event(
+                    &out_tx,
+                    WorkerEvent::Warning {
+                        message: format!("служебный процесс: некорректная команда: {err}"),
+                    },
+                );
                 continue;
             }
         };
@@ -336,10 +343,13 @@ pub async fn run_worker(addr: String, token: String) -> Result<(), String> {
                     .as_ref()
                     .is_some_and(|task| !task.is_finished())
                 {
-                    let _ = out_tx.send(WorkerEvent::Error {
-                        session: command_session(&command),
-                        message: "сессия уже запущена".to_owned(),
-                    });
+                    queue_event(
+                        &out_tx,
+                        WorkerEvent::Error {
+                            session: command_session(&command),
+                            message: "сессия уже запущена".to_owned(),
+                        },
+                    );
                     continue;
                 }
                 let _ = shutdown.take();
@@ -357,7 +367,7 @@ pub async fn run_worker(addr: String, token: String) -> Result<(), String> {
                             | WorkerEvent::Stopped { session: id } => *id = session,
                             _ => {}
                         }
-                        let _ = out.send(worker_event);
+                        let _ = out.send(worker_event).await;
                     }
                 });
                 let events_for_task = event_tx.clone();
@@ -401,7 +411,7 @@ pub async fn run_worker(addr: String, token: String) -> Result<(), String> {
                             message: err.to_string(),
                         },
                     };
-                    let _ = out.send(event);
+                    let _ = out.send(event).await;
                 });
             }
             WorkerCommand::SteamKick { node_id } => {
@@ -418,7 +428,7 @@ pub async fn run_worker(addr: String, token: String) -> Result<(), String> {
                         message: format!("invalid node id: {err}"),
                     },
                 };
-                let _ = out_tx.send(event);
+                queue_event(&out_tx, event);
             }
             WorkerCommand::SteamTransferHost { node_id } => {
                 let outcome = match node_id.parse::<lans_core::NodeId>() {
@@ -426,7 +436,7 @@ pub async fn run_worker(addr: String, token: String) -> Result<(), String> {
                     Err(err) => Err(format!("invalid node id: {err}")),
                 };
                 if let Err(message) = outcome {
-                    let _ = out_tx.send(WorkerEvent::TransferFailed { message });
+                    queue_event(&out_tx, WorkerEvent::TransferFailed { message });
                 }
             }
             WorkerCommand::SteamApprove { node_id, approve } => {
@@ -437,9 +447,12 @@ pub async fn run_worker(addr: String, token: String) -> Result<(), String> {
                     Err(err) => Err(format!("invalid node id: {err}")),
                 };
                 if let Err(message) = outcome {
-                    let _ = out_tx.send(WorkerEvent::Warning {
-                        message: format!("join approval failed: {message}"),
-                    });
+                    queue_event(
+                        &out_tx,
+                        WorkerEvent::Warning {
+                            message: format!("join approval failed: {message}"),
+                        },
+                    );
                 }
             }
         }

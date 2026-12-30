@@ -44,6 +44,8 @@ if (Test-Path $steamDll) {
 }
 Copy-Item "README.md" (Join-Path $stage "README.md")
 Copy-Item -Recurse "docs" (Join-Path $stage "docs")
+# Local-only planning notes are excluded from release installers.
+Remove-Item (Join-Path $stage "docs\DEFERRED.md") -ErrorAction SilentlyContinue
 Copy-Item -Recurse "deploy" (Join-Path $stage "deploy")
 Copy-Item -Recurse "third_party" (Join-Path $stage "third_party")
 

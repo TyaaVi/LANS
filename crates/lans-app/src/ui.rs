@@ -188,6 +188,9 @@ pub enum Icon {
     Folder,
     Server,
     Power,
+    Friends,
+    Lock,
+    Approval,
 }
 
 pub fn paint_icon(painter: &Painter, icon: Icon, rect: Rect, color: Color32, stroke_width: f32) {
@@ -359,6 +362,43 @@ pub fn paint_icon(painter: &Painter, icon: Icon, rect: Rect, color: Color32, str
                 painter.line_segment([pair[0], pair[1]], stroke);
             }
             polyline(&[(12.0, 3.0), (12.0, 11.0)]);
+        }
+        Icon::Friends => {
+            let scale = rect.width() / 24.0;
+            painter.circle_stroke(map(9.0, 8.0), 3.0 * scale, stroke);
+            polyline(&[
+                (3.5, 19.0),
+                (5.0, 16.0),
+                (8.0, 14.5),
+                (10.0, 14.5),
+                (13.0, 16.0),
+                (14.5, 19.0),
+            ]);
+            painter.circle_stroke(map(17.0, 9.0), 2.5 * scale, stroke);
+            polyline(&[(15.5, 14.2), (17.5, 13.2), (19.5, 14.0), (20.5, 18.5)]);
+        }
+        Icon::Lock => {
+            let body = Rect::from_two_pos(map(5.0, 11.0), map(19.0, 20.0));
+            painter.rect_stroke(
+                body,
+                rounded(2.0 * rect.width() / 24.0),
+                stroke,
+                StrokeKind::Middle,
+            );
+            polyline(&[
+                (8.0, 11.0),
+                (8.0, 8.0),
+                (9.5, 6.0),
+                (12.0, 5.2),
+                (14.5, 6.0),
+                (16.0, 8.0),
+                (16.0, 11.0),
+            ]);
+        }
+        Icon::Approval => {
+            let scale = rect.width() / 24.0;
+            painter.circle_stroke(map(12.0, 12.0), 8.0 * scale, stroke);
+            polyline(&[(12.0, 7.5), (12.0, 12.0), (15.0, 14.0)]);
         }
     }
 }

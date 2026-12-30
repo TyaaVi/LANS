@@ -21,8 +21,18 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: Tests
-        run: cargo test --workspace
+        run: cargo test --workspace --all-features
       - name: Security audit
         uses: rustsec/audit-check@v2.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Server tests
+        run: cargo test -p lans-server --all-features
+      - name: Build server Docker image
+        run: docker build -f deploy/Dockerfile -t lans-server:ci .

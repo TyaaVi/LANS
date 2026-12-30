@@ -207,6 +207,7 @@ fn firewall_disabled() -> bool {
     std::env::var_os("LANS_NO_FIREWALL").is_some()
 }
 
+#[cfg(target_os = "windows")]
 fn apply_firewall_rule(alias: &str) {
     if firewall_disabled() {
         return;
@@ -329,6 +330,7 @@ impl VirtualAdapter for TunRsAdapter {
 
     fn read_frame(&self, buf: &mut [u8]) -> Result<usize, AdapterError> {
         self.active_readers.fetch_add(1, Ordering::SeqCst);
+        #[cfg(target_os = "windows")]
         let result = loop {
             if self.stop.load(Ordering::SeqCst) {
                 break Err(AdapterError::Io(io::Error::new(
@@ -342,6 +344,20 @@ impl VirtualAdapter for TunRsAdapter {
                 Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
                     std::thread::sleep(Duration::from_millis(2));
                 }
+                Err(err) => break Err(AdapterError::Io(err)),
+            }
+        };
+        #[cfg(not(target_os = "windows"))]
+        let result = loop {
+            if self.stop.load(Ordering::SeqCst) {
+                break Err(AdapterError::Io(io::Error::new(
+                    io::ErrorKind::Interrupted,
+                    "adapter shutdown",
+                )));
+            }
+            match self.device.recv(buf) {
+                Ok(len) => break Ok(len),
+                Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
                 Err(err) => break Err(AdapterError::Io(err)),
             }
         };
