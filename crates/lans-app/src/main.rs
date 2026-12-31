@@ -2434,11 +2434,35 @@ impl LansApp {
         }
     }
 
+    #[cfg(windows)]
+    fn poll_show_event(&mut self, ctx: &egui::Context) {
+        use std::sync::atomic::Ordering;
+        use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+        use windows_sys::Win32::System::Threading::WaitForSingleObject;
+
+        let handle = SHOW_EVENT.load(Ordering::Relaxed);
+        if handle == 0 {
+            return;
+        }
+        let signaled =
+            unsafe { WaitForSingleObject(handle as *mut core::ffi::c_void, 0) } == WAIT_OBJECT_0;
+        if !signaled {
+            return;
+        }
+        if self.tray_menu_pos.is_some() {
+            self.tray_menu_force_close = true;
+        }
+        ctx.request_repaint();
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+    }
+
     fn handle_close_request(&mut self, ctx: &egui::Context) {
         if self.close_action == CloseAction::Tray && self.tray.is_some() {
             self.log("log.tray", LogLevel::Info, &[]);
             self.persist_settings();
-            self.show_toast("toast.tray");
+            self.toast = None;
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
             ctx.request_repaint();
@@ -4535,30 +4559,25 @@ impl LansApp {
                     palette.window,
                 );
             }
-            if enabled {
-                if hovered && !self.steam_lobby_popup_open {
-                    self.set_tooltip("steam_lobbies", self.t("steamFriends.tooltip"), icon_rect);
-                }
-                if resp.clicked() {
-                    self.steam_lobby_popup_open = !self.steam_lobby_popup_open;
-                    if self.steam_lobby_popup_open {
-                        self.steam_lobby_scroll = 0.0;
-                        self.steam_lobby_focus = None;
-                        let now = Instant::now();
-                        self.steam_lobby_seen.clear();
-                        for lobby in &self.steam_lobbies {
-                            self.steam_lobby_seen.insert(lobby.code.clone(), now);
-                        }
-                        if let Some(process) = self.steam_lobby_watch.as_mut() {
-                            process.set_fast(true);
-                            process.refresh();
-                        }
-                    } else if let Some(process) = self.steam_lobby_watch.as_mut() {
-                        process.set_fast(false);
+            if enabled && resp.clicked() {
+                self.steam_lobby_popup_open = !self.steam_lobby_popup_open;
+                if self.steam_lobby_popup_open {
+                    self.steam_lobby_scroll = 0.0;
+                    self.steam_lobby_focus = None;
+                    let now = Instant::now();
+                    self.steam_lobby_seen.clear();
+                    for lobby in &self.steam_lobbies {
+                        self.steam_lobby_seen.insert(lobby.code.clone(), now);
                     }
-                    ctx.request_repaint();
+                    if let Some(process) = self.steam_lobby_watch.as_mut() {
+                        process.set_fast(true);
+                        process.refresh();
+                    }
+                } else if let Some(process) = self.steam_lobby_watch.as_mut() {
+                    process.set_fast(false);
                 }
-            } else if hovered {
+                ctx.request_repaint();
+            } else if !enabled && hovered {
                 self.set_tooltip("steam_lobbies_off", self.t("steam.offline"), icon_rect);
             }
         }
@@ -8643,9 +8662,13 @@ fn main() -> eframe::Result {
         return Ok(());
     }
     #[cfg(windows)]
-    if !acquire_single_instance() {
+    let show_event = create_show_event();
+    #[cfg(windows)]
+    if !acquire_single_instance(show_event) {
         return Ok(());
     }
+    #[cfg(windows)]
+    SHOW_EVENT.store(show_event, std::sync::atomic::Ordering::Relaxed);
 
     let boot_settings = settings::load_settings();
     let start_hidden = boot_settings.start_in_tray;
@@ -8778,11 +8801,27 @@ fn build_tray(
 }
 
 #[cfg(windows)]
-fn acquire_single_instance() -> bool {
+static SHOW_EVENT: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+#[cfg(windows)]
+fn create_show_event() -> isize {
+    use windows_sys::Win32::System::Threading::CreateEventW;
+
+    let name: Vec<u16> = "Local\\LANS_ShowWindow"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let handle = unsafe { CreateEventW(std::ptr::null(), 0, 0, name.as_ptr()) };
+    handle as isize
+}
+
+#[cfg(windows)]
+fn acquire_single_instance(show_event: isize) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError};
-    use windows_sys::Win32::System::Threading::CreateMutexW;
+    use windows_sys::Win32::System::Threading::{CreateMutexW, SetEvent};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        FindWindowW, SW_RESTORE, SW_SHOW, SetForegroundWindow, ShowWindow,
+        AllowSetForegroundWindow, FindWindowW, GetWindowThreadProcessId, SW_RESTORE, SW_SHOW,
+        SetForegroundWindow, ShowWindow,
     };
 
     let name: Vec<u16> = "Local\\LANS_SingleInstance"
@@ -8797,7 +8836,25 @@ fn acquire_single_instance() -> bool {
         unsafe { CloseHandle(handle) };
         let title: Vec<u16> = "LANS".encode_utf16().chain(std::iter::once(0)).collect();
         let hwnd = unsafe { FindWindowW(std::ptr::null(), title.as_ptr()) };
+        if show_event != 0 {
+            if !hwnd.is_null() {
+                let mut pid = 0u32;
+                unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+                if pid != 0 {
+                    unsafe { AllowSetForegroundWindow(pid) };
+                }
+            }
+            // Signal the running instance through its named event instead of
+            // calling ShowWindow directly from this process. An external
+            // ShowWindow leaves winit's internal visibility flag stale, so a
+            // later close-to-tray request would silently do nothing.
+            if unsafe { SetEvent(show_event as *mut core::ffi::c_void) } != 0 {
+                return false;
+            }
+        }
         if !hwnd.is_null() {
+            // Fallback if the named event is unavailable: reveal the window
+            // directly, matching the old behavior.
             unsafe {
                 ShowWindow(hwnd, SW_SHOW);
                 ShowWindow(hwnd, SW_RESTORE);
@@ -8929,6 +8986,8 @@ impl eframe::App for LansApp {
         let palette = Palette::for_theme(self.resolved_theme);
 
         self.process_tray_events(&ctx);
+        #[cfg(windows)]
+        self.poll_show_event(&ctx);
         if self.updater.poll() {
             match self.updater.status.clone() {
                 UpdateStatus::Available(manifest) => {

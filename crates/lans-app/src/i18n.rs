@@ -141,7 +141,6 @@ pub const RU: &[(&str, &str)] = &[
     ("steam.online", "Steam запущен"),
     ("steam.offline", "Steam не запущен или вход не выполнен"),
     ("transport.server", "Свой сервер"),
-    ("steamFriends.tooltip", "Сети друзей"),
     ("steamFriends.emptyTitle", "Открытых сетей друзей пока нет"),
     (
         "steamFriends.emptyHint",
@@ -305,7 +304,6 @@ pub const RU: &[(&str, &str)] = &[
     ("modal.quitText", "Активная сеть будет остановлена."),
     ("modal.stay", "Остаться"),
     ("modal.exit", "Выйти"),
-    ("toast.tray", "Свёрнуто в трей"),
     ("toast.closed", "LANS закрыт"),
     ("network.defaultSteam", "Steam LAN"),
     ("tray.open", "Открыть LANS"),
@@ -451,7 +449,6 @@ pub const EN: &[(&str, &str)] = &[
     ("steam.online", "Steam is running"),
     ("steam.offline", "Steam is not running or not signed in"),
     ("transport.server", "Custom server"),
-    ("steamFriends.tooltip", "Friend networks"),
     ("steamFriends.emptyTitle", "No open friend networks yet"),
     (
         "steamFriends.emptyHint",
@@ -618,7 +615,6 @@ pub const EN: &[(&str, &str)] = &[
     ("modal.quitText", "The active network will be stopped."),
     ("modal.stay", "Stay"),
     ("modal.exit", "Exit"),
-    ("toast.tray", "Minimized to tray"),
     ("toast.closed", "LANS closed"),
     ("network.defaultSteam", "Steam LAN"),
     ("tray.open", "Open LANS"),
