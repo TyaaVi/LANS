@@ -255,7 +255,9 @@ impl HostLobbyAdvert {
         has_password: bool,
         approval_required: bool,
     ) -> Result<Self, RelayError> {
+        let host_steam_id = client.user().steam_id().raw();
         let metadata = crate::steam_lobby::HostLobbyMetadata {
+            host_steam_id,
             network_name: network_name.trim().to_owned(),
             token,
             has_password,

@@ -36,8 +36,8 @@ Security fixes are applied to the latest published release on `main`.
   (`saved_password`) are encrypted at rest with Windows DPAPI. Plaintext
   passwords are never written.
 - While a Steam network is running, the host advertises a searchable Steam
-  lobby (`Invisible`) whose metadata contains the network token, network name
-  and password/approval flags. The LANS watcher lists only lobbies hosted by
+  lobby (`Invisible`) whose metadata contains the host Steam ID, network
+  token, network name and password/approval flags. The LANS watcher lists only lobbies hosted by
   Steam friends, but the metadata is readable by any client that enumerates
   lobbies for the shared test AppID; the token is not a password and joining
   still requires the network password and/or host approval when enabled. Lobby

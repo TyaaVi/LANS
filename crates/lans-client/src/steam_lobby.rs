@@ -20,12 +20,13 @@ use steamworks::{
 
 use crate::steam::parse_steam_token_hex;
 
-pub const LOBBY_SCHEMA_VERSION: &str = "1";
+pub const LOBBY_SCHEMA_VERSION: &str = "2";
 pub const LOBBY_PROTOCOL_VERSION: &str = "1";
 
 const KEY_LANS: &str = "lans";
 const KEY_SCHEMA: &str = "lans_schema";
 const KEY_PROTO: &str = "lans_proto";
+const KEY_HOST: &str = "lans_host";
 const KEY_TOKEN: &str = "token";
 const KEY_NAME: &str = "name";
 const KEY_PASSWORD: &str = "password";
@@ -42,6 +43,7 @@ type PendingLobbyRequest = (std_mpsc::Receiver<LobbyListResult>, Instant);
 /// Metadata written to the host's Steam lobby.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HostLobbyMetadata {
+    pub(crate) host_steam_id: u64,
     pub(crate) network_name: String,
     pub(crate) token: [u8; 16],
     pub(crate) has_password: bool,
@@ -55,6 +57,7 @@ impl HostLobbyMetadata {
             (KEY_LANS, "1".to_owned()),
             (KEY_SCHEMA, LOBBY_SCHEMA_VERSION.to_owned()),
             (KEY_PROTO, LOBBY_PROTOCOL_VERSION.to_owned()),
+            (KEY_HOST, self.host_steam_id.to_string()),
             (KEY_TOKEN, hex_upper(&self.token)),
             (KEY_NAME, self.network_name.clone()),
             (KEY_PASSWORD, flag(self.has_password)),
@@ -95,6 +98,7 @@ where
     if get(KEY_PROTO).as_deref() != Some(LOBBY_PROTOCOL_VERSION) {
         return None;
     }
+    let host_steam_id = get(KEY_HOST)?.parse::<u64>().ok().filter(|id| *id != 0)?;
     let token = parse_steam_token_hex(&get(KEY_TOKEN)?)?;
     let network_name = get(KEY_NAME)?.trim().to_owned();
     if network_name.is_empty() {
@@ -103,6 +107,7 @@ where
     let has_password = get(KEY_PASSWORD).as_deref() == Some("1");
     let approval_required = get(KEY_APPROVAL).as_deref() == Some("1");
     Some(HostLobbyMetadata {
+        host_steam_id,
         network_name,
         token,
         has_password,
@@ -360,8 +365,17 @@ fn parse_lobby_list(client: &Client, lobby_ids: Vec<LobbyId>) -> Vec<SteamLobby>
     let own_steam_id = client.user().steam_id().raw();
     let mut out = Vec::new();
     for lobby in lobby_ids {
-        let owner = mm.lobby_owner(lobby).raw();
-        if owner == 0 || owner == own_steam_id {
+        // `GetLobbyOwner` returns 0 for lobbies the local user is not in, so
+        // the host SteamID travels in the validated lobby metadata instead.
+        let Some(metadata) = parse_lobby_metadata(|key| mm.lobby_data(lobby, key)) else {
+            continue;
+        };
+        let owner = metadata.host_steam_id;
+        if owner == own_steam_id {
+            continue;
+        }
+        let reported_owner = mm.lobby_owner(lobby).raw();
+        if reported_owner != 0 && reported_owner != owner {
             continue;
         }
         // The advertised lobby is searchable by other LANS clients; only
@@ -370,9 +384,6 @@ fn parse_lobby_list(client: &Client, lobby_ids: Vec<LobbyId>) -> Vec<SteamLobby>
         if !friend.has_friend(FriendFlags::IMMEDIATE) {
             continue;
         }
-        let Some(metadata) = parse_lobby_metadata(|key| mm.lobby_data(lobby, key)) else {
-            continue;
-        };
         let host_name = {
             let name = friend.name();
             let trimmed = name.trim();
@@ -413,6 +424,7 @@ mod tests {
     fn lobby_metadata_roundtrips() {
         let token = [0xAB; 16];
         let meta = HostLobbyMetadata {
+            host_steam_id: 76561198123456789,
             network_name: "Steam LAN".to_owned(),
             token,
             has_password: true,
@@ -426,6 +438,7 @@ mod tests {
     #[test]
     fn lobby_metadata_rejects_foreign_or_bad_lobbies() {
         let base = HostLobbyMetadata {
+            host_steam_id: 76561198123456789,
             network_name: "LAN".to_owned(),
             token: [0x11; 16],
             has_password: false,
@@ -434,12 +447,12 @@ mod tests {
         let map = metadata_map(&base);
         assert!(parse_lobby_metadata(|key| map.get(key).cloned()).is_some());
 
-        let mut foreign = map.clone();
-        foreign.insert(KEY_LANS, "0".to_owned());
-        assert!(parse_lobby_metadata(|key| foreign.get(key).cloned()).is_none());
+        let mut bad_host = map.clone();
+        bad_host.insert(KEY_HOST, "0".to_owned());
+        assert!(parse_lobby_metadata(|key| bad_host.get(key).cloned()).is_none());
 
         let mut old_schema = map.clone();
-        old_schema.insert(KEY_SCHEMA, "0".to_owned());
+        old_schema.insert(KEY_SCHEMA, "1".to_owned());
         assert!(parse_lobby_metadata(|key| old_schema.get(key).cloned()).is_none());
 
         let mut old_proto = map.clone();
