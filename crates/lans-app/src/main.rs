@@ -699,7 +699,8 @@ struct LansApp {
 
     ping_tx: std_mpsc::Sender<PingResult>,
     ping_rx: std_mpsc::Receiver<PingResult>,
-    ping_inflight: HashMap<NodeId, Instant>,
+    /// In-flight pings; the bool marks manual pings that log their result.
+    ping_inflight: HashMap<NodeId, bool>,
     bg_ping_last: Instant,
     ping_beat: Option<(NodeId, Instant)>,
 
@@ -1649,11 +1650,11 @@ impl LansApp {
         self.launch_command(command);
     }
 
-    fn spawn_ping(&mut self, node_id: NodeId, ip: String) {
+    fn spawn_ping(&mut self, node_id: NodeId, ip: String, log_result: bool) {
         if self.ping_inflight.contains_key(&node_id) {
             return;
         }
-        self.ping_inflight.insert(node_id, Instant::now());
+        self.ping_inflight.insert(node_id, log_result);
         let tx = self.ping_tx.clone();
         std::thread::spawn(move || {
             let samples = ping_peer_samples(&ip);
@@ -1665,7 +1666,7 @@ impl LansApp {
         loop {
             match self.ping_rx.try_recv() {
                 Ok(result) => {
-                    self.ping_inflight.remove(&result.node_id);
+                    let log_result = self.ping_inflight.remove(&result.node_id).unwrap_or(false);
                     let mut to_log = None;
                     let successful: Vec<u32> = result.samples.iter().filter_map(|s| *s).collect();
                     let last_ms = result.samples.iter().filter_map(|s| *s).next_back();
@@ -1684,15 +1685,17 @@ impl LansApp {
                     if let Some((name, _, successful)) = to_log {
                         if !successful.is_empty() {
                             let average = successful.iter().sum::<u32>() / successful.len() as u32;
-                            self.log(
-                                "log.pingOk",
-                                LogLevel::Success,
-                                &[("name", name), ("ms", average.to_string())],
-                            );
+                            if log_result {
+                                self.log(
+                                    "log.pingOk",
+                                    LogLevel::Success,
+                                    &[("name", name), ("ms", average.to_string())],
+                                );
+                            }
                             if !self.reduced_motion {
                                 self.ping_beat = Some((result.node_id, Instant::now()));
                             }
-                        } else {
+                        } else if log_result {
                             self.log("log.pingNoResponse", LogLevel::Info, &[("name", name)]);
                         }
                     }
@@ -1718,7 +1721,7 @@ impl LansApp {
                         }
                     }
                     for (node, ip) in targets {
-                        self.spawn_ping(node, ip);
+                        self.spawn_ping(node, ip, false);
                     }
                 }
             } else {
@@ -1861,7 +1864,7 @@ impl LansApp {
                     ],
                 );
                 if let Some(ip) = ip.filter(|value| !value.trim().is_empty()) {
-                    self.spawn_ping(node, ip);
+                    self.spawn_ping(node, ip, false);
                 }
                 if !initial_peer {
                     let text = self.tf("notify.joined", &[("name", name.as_str())]);
@@ -7026,7 +7029,7 @@ impl LansApp {
                     && let Some(peer) = active.peers.get(&menu.node_id)
                 {
                     if let Some(ip) = peer.ip.clone().filter(|ip| !ip.trim().is_empty()) {
-                        self.spawn_ping(menu.node_id, ip);
+                        self.spawn_ping(menu.node_id, ip, true);
                     } else {
                         if let Some(active) = self.active.as_mut()
                             && let Some(peer) = active.peers.get_mut(&menu.node_id)

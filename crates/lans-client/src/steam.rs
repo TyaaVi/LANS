@@ -239,7 +239,7 @@ pub(crate) fn run_callbacks(client: &Client) {
     client.run_callbacks();
 }
 
-/// Steam FriendsOnly lobby metadata used to discover open LANS networks.
+/// Steam lobby metadata used to discover open LANS networks.
 /// The host publishes this metadata and friends read it from the lobby list.
 struct HostLobbyAdvert {
     metadata: crate::steam_lobby::HostLobbyMetadata,
@@ -263,9 +263,12 @@ impl HostLobbyAdvert {
         };
         let result = Arc::new(Mutex::new(None));
         let result_cb = Arc::clone(&result);
+        // Steam does not return `FriendsOnly` lobbies from RequestLobbyList,
+        // so publish a searchable Invisible lobby with our versioned metadata.
+        // The lobby watcher filters results down to the host's Steam friends.
         client
             .matchmaking()
-            .create_lobby(LobbyType::FriendsOnly, 9, move |created| {
+            .create_lobby(LobbyType::Invisible, 9, move |created| {
                 let mut slot = result_cb.lock().unwrap_or_else(|e| e.into_inner());
                 *slot = Some(created.map_err(|err| format!("{err:?}")));
             });

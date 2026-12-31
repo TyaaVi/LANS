@@ -1,7 +1,9 @@
-//! Friends-only Steam lobby advertisement and discovery for Steam networks.
+//! Friends' Steam lobby advertisement and discovery for Steam networks.
 //!
-//! The host publishes a `FriendsOnly` Steam lobby with versioned metadata.
-//! Friends can list matching lobbies without exchanging a code; the lobby
+//! The host publishes a searchable `Invisible` Steam lobby with versioned
+//! metadata (Steam does not return `FriendsOnly` lobbies from RequestLobbyList).
+//! Friends can list matching lobbies without exchanging a code; the watcher
+//! keeps only lobby owners from the local Steam friends list, and the lobby
 //! metadata carries the same 128-bit network token as `GLS1-...` codes.
 
 use std::sync::Arc;
@@ -12,7 +14,8 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use steamworks::{
-    Client, LobbyId, LobbyKey, LobbyListFilter, SteamId, StringFilter, StringFilterKind,
+    Client, FriendFlags, LobbyId, LobbyKey, LobbyListFilter, SteamId, StringFilter,
+    StringFilterKind,
 };
 
 use crate::steam::parse_steam_token_hex;
@@ -36,7 +39,7 @@ const BACKOFF_SECONDS: [u64; 3] = [10, 20, 30];
 type LobbyListResult = Result<Vec<LobbyId>, String>;
 type PendingLobbyRequest = (std_mpsc::Receiver<LobbyListResult>, Instant);
 
-/// Metadata written to the host's `FriendsOnly` Steam lobby.
+/// Metadata written to the host's Steam lobby.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HostLobbyMetadata {
     pub(crate) network_name: String,
@@ -361,11 +364,17 @@ fn parse_lobby_list(client: &Client, lobby_ids: Vec<LobbyId>) -> Vec<SteamLobby>
         if owner == 0 || owner == own_steam_id {
             continue;
         }
+        // The advertised lobby is searchable by other LANS clients; only
+        // surface networks hosted by the local user's Steam friends.
+        let friend = friends.get_friend(SteamId::from_raw(owner));
+        if !friend.has_friend(FriendFlags::IMMEDIATE) {
+            continue;
+        }
         let Some(metadata) = parse_lobby_metadata(|key| mm.lobby_data(lobby, key)) else {
             continue;
         };
         let host_name = {
-            let name = friends.get_friend(SteamId::from_raw(owner)).name();
+            let name = friend.name();
             let trimmed = name.trim();
             if trimmed.is_empty() {
                 "Steam".to_owned()
