@@ -10,7 +10,7 @@ LANS — виртуальная LAN (L2-оверлей) для игр по се�
 
 ## Установка
 
-1. Скачай `LANS-Setup-1.2.5.exe` на странице [Releases](https://github.com/TyaaVi/LANS/releases).
+1. Скачай `LANS-Setup-1.2.6.exe` на странице [Releases](https://github.com/TyaaVi/LANS/releases).
 2. Запусти установщик (Windows попросит подтверждение UAC для TAP-драйвера и службы `LANSHelper`).
 3. Создай сеть и передай другу код приглашения — или в Steam-режиме просто выбери открытую сеть друга по иконке рядом с переключателем транспорта.
 
@@ -79,8 +79,8 @@ cargo run -p lans-app --release
 ## Сборка установщика
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version 1.2.5
-# dist\LANS-Setup-1.2.5.exe + dist\SHA256SUMS.txt
+powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1 -Version 1.2.6
+# dist\LANS-Setup-1.2.6.exe + dist\SHA256SUMS.txt
 ```
 
 Установщик ставит `LANS.exe`, `lans-cli.exe`, `lans-server.exe`, документацию, TAP-Windows6 и деинсталлятор в `Program Files\LANS`, создаёт ярлыки на рабочем столе и в меню «Пуск», а после завершения запускает LANS. Интерфейс — одна тёмная страница 460×300 в стиле LANS, язык выбирается по языку системы. Authenticode-подпись не настроена, поэтому SmartScreen может предупреждать. Скрипт сборки по умолчанию встраивает репозиторий и публичный ключ обновлений, поэтому автообновление работает и в локально собранном установщике.
