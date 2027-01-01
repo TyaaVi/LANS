@@ -19,6 +19,7 @@ use std::time::Duration;
 use lans_core::{EthernetFrame, NetworkId, NodeId};
 use lans_platform::{
     AdapterConfig, AdapterError, DEFAULT_MTU, VirtualAdapter, open_adapter, parse_virtual_ipv4,
+    stable_local_mac,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -287,7 +288,7 @@ pub async fn run_live_events(
         name: config.adapter_name.clone(),
         mtu: config.adapter_mtu,
         ipv4: Some((target.virtual_ip, 24)),
-        mac: None,
+        mac: Some(stable_local_mac(target.own_node.as_bytes())),
     }) {
         Ok(adapter) => Arc::from(adapter),
         Err(err) => {

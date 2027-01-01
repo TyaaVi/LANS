@@ -55,6 +55,18 @@ pub struct AdapterConfig {
     pub mac: Option<[u8; 6]>,
 }
 
+/// Stable locally administered unicast MAC derived from a node id.
+///
+/// Keeping the MAC stable lets Windows reuse the same network profile instead
+/// of creating a new `LANS N` profile on every session.
+pub fn stable_local_mac(node_id: &[u8]) -> [u8; 6] {
+    let digest = ring::digest::digest(&ring::digest::SHA256, node_id);
+    let bytes = digest.as_ref();
+    let mut mac = [bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5]];
+    mac[0] = (mac[0] | 0x02) & 0xfe;
+    mac
+}
+
 impl Default for AdapterConfig {
     fn default() -> Self {
         Self {

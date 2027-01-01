@@ -364,6 +364,27 @@ fn download_installer(manifest: &UpdateManifest) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// Remove previously downloaded update installers from `%TEMP%\LANS-update`.
+/// Best-effort: files still in use or unreadable are skipped.
+pub fn cleanup_old_update_installers() {
+    cleanup_old_update_installers_in(&std::env::temp_dir().join("LANS-update"));
+}
+
+fn cleanup_old_update_installers_in(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if name.starts_with("LANS-Setup-") && name.ends_with(".exe") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// Start the downloaded NSIS installer. Windows shows UAC because the
 /// installer requests administrator rights.
 pub fn launch_installer(path: &Path, expected_sha256: Option<&str>) -> Result<(), String> {
@@ -509,5 +530,23 @@ mod tests {
         assert!(launch_installer(&path, None).is_err());
         assert!(launch_installer(&path, Some(&"0".repeat(64))).is_err());
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn cleanup_removes_only_lans_setup_installers() {
+        let dir = std::env::temp_dir().join(format!("lans-update-cleanup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("LANS-Setup-1.2.3.exe");
+        let keep = dir.join("notes.txt");
+        let other = dir.join("other-setup.exe");
+        std::fs::write(&old, b"old").unwrap();
+        std::fs::write(&keep, b"keep").unwrap();
+        std::fs::write(&other, b"other").unwrap();
+        cleanup_old_update_installers_in(&dir);
+        assert!(!old.exists());
+        assert!(keep.exists());
+        assert!(other.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

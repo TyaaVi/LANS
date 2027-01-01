@@ -16,7 +16,7 @@ pub mod unsupported;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
-pub use adapter::{AdapterConfig, AdapterError, DEFAULT_MTU, VirtualAdapter};
+pub use adapter::{AdapterConfig, AdapterError, DEFAULT_MTU, VirtualAdapter, stable_local_mac};
 pub use tunrs::parse_virtual_ipv4;
 
 #[cfg(target_os = "windows")]
@@ -57,6 +57,17 @@ mod tests {
     fn backend_name_is_present() {
         assert!(!BACKEND_NAME.is_empty());
         assert!(!BACKEND_NAME.contains("planned"));
+    }
+
+    #[test]
+    fn stable_mac_is_deterministic_local_and_unicast() {
+        let node = [0x42; 32];
+        let first = stable_local_mac(&node);
+        assert_eq!(first, stable_local_mac(&node));
+        assert_eq!(first[0] & 0x01, 0, "multicast bit must be clear");
+        assert_ne!(first[0] & 0x02, 0, "local bit must be set");
+        let other = stable_local_mac(&[0x43; 32]);
+        assert_ne!(first, other);
     }
 
     #[test]

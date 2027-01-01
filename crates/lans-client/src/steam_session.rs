@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use lans_core::{EthernetFrame, NodeId};
-use lans_platform::{AdapterConfig, DEFAULT_MTU, VirtualAdapter, open_adapter};
+use lans_platform::{AdapterConfig, DEFAULT_MTU, VirtualAdapter, open_adapter, stable_local_mac};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::crypto::Identity;
@@ -510,7 +510,7 @@ pub async fn run_steam_host_events(
             name: config.adapter_name.clone(),
             mtu: config.adapter_mtu.min(DEFAULT_MTU),
             ipv4: Some((info.virtual_ip, 24)),
-            mac: None,
+            mac: Some(stable_local_mac(own_node.as_bytes())),
         })?;
         let adapter: Arc<dyn VirtualAdapter> = Arc::from(adapter);
         emit(
@@ -567,7 +567,7 @@ pub async fn run_steam_host_events(
         name: config.adapter_name.clone(),
         mtu: config.adapter_mtu.min(DEFAULT_MTU),
         ipv4: Some((virtual_ip, 24)),
-        mac: None,
+        mac: Some(stable_local_mac(own_node.as_bytes())),
     })?;
     let adapter: Arc<dyn VirtualAdapter> = Arc::from(adapter);
     emit(
@@ -634,7 +634,7 @@ pub async fn run_steam_join_events(
         name: config.adapter_name.clone(),
         mtu: config.adapter_mtu.min(DEFAULT_MTU),
         ipv4: Some((info.virtual_ip, 24)),
-        mac: None,
+        mac: Some(stable_local_mac(own_node.as_bytes())),
     })?;
     let adapter: Arc<dyn VirtualAdapter> = Arc::from(adapter);
     emit(

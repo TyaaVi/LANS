@@ -4580,8 +4580,6 @@ impl LansApp {
                     process.set_fast(false);
                 }
                 ctx.request_repaint();
-            } else if !enabled && hovered {
-                self.set_tooltip("steam_lobbies_off", self.t("steam.offline"), icon_rect);
             }
         }
 
@@ -7849,13 +7847,14 @@ impl LansApp {
         let pos_x = (work_x + work_w) / ppp - NOTICE_W - margin;
         let pos_y = (work_y + work_h) / ppp - total_h - margin;
         let builder = egui::ViewportBuilder::default()
-            .with_title("LANS")
+            .with_title("LANS_NOTIFY")
             .with_decorations(false)
             .with_resizable(false)
             .with_inner_size(egui::vec2(NOTICE_W, total_h))
             .with_position(egui::pos2(pos_x.max(0.0), pos_y.max(0.0)))
             .with_always_on_top()
             .with_taskbar(false)
+            .with_active(false)
             .with_visible(true);
         let shared = Arc::clone(&self.notices);
         let palette = *palette;
@@ -7870,6 +7869,8 @@ impl LansApp {
             egui::ViewportId::from_hash_of("lans_notifications"),
             builder,
             move |ui, _class| {
+                #[cfg(windows)]
+                prepare_notification_window();
                 let now = Instant::now();
                 let items: Vec<Notice> = {
                     let mut guard = shared.lock().unwrap_or_else(|e| e.into_inner());
@@ -8666,6 +8667,7 @@ fn main() -> eframe::Result {
     }
     #[cfg(windows)]
     let show_event = create_show_event();
+    std::thread::spawn(update::cleanup_old_update_installers);
     #[cfg(windows)]
     if !acquire_single_instance(show_event) {
         return Ok(());
@@ -8867,6 +8869,39 @@ fn acquire_single_instance(show_event: isize) -> bool {
         return false;
     }
     true
+}
+
+#[cfg(windows)]
+fn prepare_notification_window() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, GWL_EXSTYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+        SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW,
+    };
+    let wide: Vec<u16> = "LANS_NOTIFY"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let hwnd = unsafe { FindWindowW(std::ptr::null(), wide.as_ptr()) };
+    if hwnd.is_null() {
+        return;
+    }
+    unsafe {
+        let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let no_activate = (WS_EX_NOACTIVATE as isize) | (WS_EX_TOOLWINDOW as isize);
+        if ex_style & no_activate != no_activate {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style | no_activate);
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
+            );
+        }
+    }
 }
 
 #[cfg(windows)]

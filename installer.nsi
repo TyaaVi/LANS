@@ -116,9 +116,15 @@ Function CopyInstallFiles
 FunctionEnd
 
 Function InstallTapDriver
-  ; Install the bundled TAP-Windows6 driver if it is not present yet.
+  ; Install/restore the bundled TAP-Windows6 driver if the service is missing
+  ; or its driver binary was removed while the service key remained.
   ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Services\tap0901" "ImagePath"
-  StrCmp $0 "" 0 driver_done
+  StrCmp $0 "" tap_install
+  ${IfNot} ${FileExists} "$SYSDIR\drivers\tap0901.sys"
+    Goto tap_install
+  ${EndIf}
+  Goto driver_done
+  tap_install:
     nsExec::ExecToLog '"$INSTDIR\third_party\tap-windows6\amd64\devcon.exe" install "$INSTDIR\third_party\tap-windows6\amd64\OemVista.inf" tap0901'
     Pop $1
     StrCmp $1 "0" driver_done
@@ -128,6 +134,13 @@ Function InstallTapDriver
         MessageBox MB_ICONEXCLAMATION "Failed to install the TAP-Windows6 driver (code $1).$\r$\nInstall it manually from third_party\tap-windows6\amd64 and run the installer again."
       ${EndIf}
   driver_done:
+FunctionEnd
+
+Function CleanupOldNetworkProfiles
+  ; One-time cleanup during install/update: remove stale Windows network
+  ; profiles left by older LANS TAP adapters (LANS, LANS N, GameLAN*).
+  ; The worker keeps a stable MAC afterwards, so only the single LANS profile remains.
+  nsExec::ExecToLog 'powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQAgAD0AIAAnAFMAaQBsAGUAbgB0AGwAeQBDAG8AbgB0AGkAbgB1AGUAJwAKACQAcgBvAG8AdAAgAD0AIAAnAEgASwBMAE0AOgBcAFMATwBGAFQAVwBBAFIARQBcAE0AaQBjAHIAbwBzAG8AZgB0AFwAVwBpAG4AZABvAHcAcwAgAE4AVABcAEMAdQByAHIAZQBuAHQAVgBlAHIAcwBpAG8AbgBcAE4AZQB0AHcAbwByAGsATABpAHMAdAAnAAoAJABwAGEAdAB0AGUAcgBuACAAPQAgACcAXgAoAD8AOgBMAEEATgBTAHwARwBhAG0AZQBMAEEATgB8AEcAYQBtAGUATABBAE4ALQBHAHUAZQBzAHQAKQAoAD8AOgAgAFwAZAArACkAPwAkACcACgAkAHIAZQBtAG8AdgBlACAAPQAgAEAAKAApAAoAZgBvAHIAZQBhAGMAaAAgACgAJABwACAAaQBuACAAQAAoAEcAZQB0AC0AQwBoAGkAbABkAEkAdABlAG0AIAAtAEwAaQB0AGUAcgBhAGwAUABhAHQAaAAgACIAJAByAG8AbwB0AFwAUAByAG8AZgBpAGwAZQBzACIAKQApACAAewAKACAAIAAkAG4AYQBtAGUAIAA9ACAAKABHAGUAdAAtAEkAdABlAG0AUAByAG8AcABlAHIAdAB5ACAALQBMAGkAdABlAHIAYQBsAFAAYQB0AGgAIAAkAHAALgBQAFMAUABhAHQAaAApAC4AUAByAG8AZgBpAGwAZQBOAGEAbQBlAAoAIAAgAGkAZgAgACgAJABuAGEAbQBlACAALQBhAG4AZAAgACgAJABuAGEAbQBlACAALQBtAGEAdABjAGgAIAAkAHAAYQB0AHQAZQByAG4AKQApACAAewAgACQAcgBlAG0AbwB2AGUAIAArAD0AIAAkAHAALgBQAFMAQwBoAGkAbABkAE4AYQBtAGUAIAB9AAoAfQAKAGkAZgAgACgAJAByAGUAbQBvAHYAZQAuAEMAbwB1AG4AdAAgAC0AZwB0ACAAMAApACAAewAKACAAIABmAG8AcgBlAGEAYwBoACAAKAAkAGsAaQBuAGQAIABpAG4AIABAACgAJwBNAGEAbgBhAGcAZQBkACcALAAnAFUAbgBtAGEAbgBhAGcAZQBkACcAKQApACAAewAKACAAIAAgACAAJABzAGkAZwBSAG8AbwB0ACAAPQAgACIAJAByAG8AbwB0AFwAUwBpAGcAbgBhAHQAdQByAGUAcwBcACQAawBpAG4AZAAiAAoAIAAgACAAIABmAG8AcgBlAGEAYwBoACAAKAAkAHMAaQBnACAAaQBuACAAQAAoAEcAZQB0AC0AQwBoAGkAbABkAEkAdABlAG0AIAAtAEwAaQB0AGUAcgBhAGwAUABhAHQAaAAgACQAcwBpAGcAUgBvAG8AdAApACkAIAB7AAoAIAAgACAAIAAgACAAJABnAHUAaQBkACAAPQAgACgARwBlAHQALQBJAHQAZQBtAFAAcgBvAHAAZQByAHQAeQAgAC0ATABpAHQAZQByAGEAbABQAGEAdABoACAAJABzAGkAZwAuAFAAUwBQAGEAdABoACkALgBQAHIAbwBmAGkAbABlAEcAdQBpAGQACgAgACAAIAAgACAAIABpAGYAIAAoACQAZwB1AGkAZAAgAC0AYQBuAGQAIAAoACQAcgBlAG0AbwB2AGUAIAAtAGMAbwBuAHQAYQBpAG4AcwAgACQAZwB1AGkAZAApACkAIAB7AAoAIAAgACAAIAAgACAAIAAgAFIAZQBtAG8AdgBlAC0ASQB0AGUAbQAgAC0ATABpAHQAZQByAGEAbABQAGEAdABoACAAJABzAGkAZwAuAFAAUwBQAGEAdABoACAALQBSAGUAYwB1AHIAcwBlACAALQBGAG8AcgBjAGUACgAgACAAIAAgACAAIAB9AAoAIAAgACAAIAB9AAoAIAAgAH0ACgAgACAAZgBvAHIAZQBhAGMAaAAgACgAJABnAHUAaQBkACAAaQBuACAAJAByAGUAbQBvAHYAZQApACAAewAKACAAIAAgACAAUgBlAG0AbwB2AGUALQBJAHQAZQBtACAALQBMAGkAdABlAHIAYQBsAFAAYQB0AGgAIAAiACQAcgBvAG8AdABcAFAAcgBvAGYAaQBsAGUAcwBcACQAZwB1AGkAZAAiACAALQBSAGUAYwB1AHIAcwBlACAALQBGAG8AcgBjAGUACgAgACAAfQAKAH0A'
 FunctionEnd
 
 Function ConfigureHelperService
@@ -180,6 +193,7 @@ FunctionEnd
 ; Silent or unattended install (/S) runs the normal section.
 Section "LANS" SecMain
   Call PrepareInstall
+  Call CleanupOldNetworkProfiles
   Call ExclusionInstall
   Call CopyInstallFiles
   Call InstallTapDriver
@@ -391,6 +405,7 @@ Function OnInstallTimer
     StrCpy $R0 8
     Call UpdateProgress
     Call PrepareInstall
+    Call CleanupOldNetworkProfiles
     StrCpy $R0 14
     Call UpdateProgress
   ${ElseIf} $Step == 2
